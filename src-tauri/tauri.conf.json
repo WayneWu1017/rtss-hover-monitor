@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "Hover Monitor",
-        "width": 220,
-        "height": 44,
+        "width": 356,
+        "height": 296,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,
