@@ -1,0 +1,31 @@
+[package]
+name = "rtss-hover-monitor"
+version = "0.2.0"
+description = "Cross-platform hover-to-expand desktop hardware monitor (PawnIO / RTSS / NVML / Linux hwmon)"
+authors = ["WayneWu"]
+edition = "2021"
+
+[lib]
+name = "rtss_hover_monitor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+nvml-wrapper = "0.10"
+regex = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Power",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Wdk_System_SystemInformation",
+] }
