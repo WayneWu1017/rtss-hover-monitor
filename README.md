@@ -15,7 +15,6 @@ A lightweight, cross-platform desktop hardware telemetry widget anchored to the 
 - `src/` — Svelte 5 + Tailwind CSS v4 frontend (`App.svelte`, `types.ts`, `app.css`, `main.ts`)
 - `src-tauri/` — Rust backend & Tauri v2 configuration (`src/telemetry/`, `src/lib.rs`, `tauri.conf.json`)
 - `rtss-layout/` — RTSS overlay layout & background setup scripts (`LLM_Monitor.ovl`, `Setup_RTSS_Background.ps1`, `Setup_RTSS_Background.bat`)
-- `legacy-csharp/` — Archived original C# WPF prototype
 
 ## Development & Build
 
