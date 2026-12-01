@@ -10,5 +10,144 @@ body,
   background: transparent;
   overflow: hidden;
   user-select: none;
+  -webkit-font-smoothing: antialiased;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@layer components {
+  .glass-shell {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: linear-gradient(
+      148deg,
+      rgba(34, 42, 58, 0.44) 0%,
+      rgba(16, 21, 32, 0.52) 52%,
+      rgba(10, 13, 20, 0.62) 100%
+    );
+    box-shadow:
+      0 8px 20px -4px rgba(0, 0, 0, 0.50),
+      0 2px 6px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.34);
+    transition:
+      width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 280ms ease;
+    will-change: width, height, border-radius;
+  }
+
+  .glass-shell.is-expanded {
+    border-color: rgba(255, 255, 255, 0.26);
+    background: linear-gradient(
+      148deg,
+      rgba(30, 37, 50, 0.48) 0%,
+      rgba(15, 19, 28, 0.58) 54%,
+      rgba(10, 12, 18, 0.68) 100%
+    );
+    box-shadow:
+      0 12px 26px -6px rgba(0, 0, 0, 0.56),
+      0 3px 8px rgba(0, 0, 0, 0.30),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.36);
+  }
+}
+
+.glass-sheen {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(110% 55% at 22% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(
+      130deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.05) 26%,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(120, 210, 255, 0.05) 80%,
+      rgba(255, 255, 255, 0.09) 100%
+    );
+}
+
+.glass-grain {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.glass-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.28) 32%,
+    rgba(255, 255, 255, 0.16) 75%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+}
+
+.glass-text {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+
+/* Choreographed morph cross-fade between collapsed pill/tab and expanded panel */
+.layer-collapsed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 200ms ease 110ms,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 80ms,
+    filter 200ms ease 100ms;
+}
+
+.is-expanded .layer-collapsed {
+  opacity: 0;
+  transform: scale(0.92);
+  filter: blur(3px);
+  pointer-events: none;
+  transition:
+    opacity 110ms ease,
+    transform 150ms ease,
+    filter 140ms ease;
+}
+
+.layer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 296px;
+  opacity: 0;
+  transform: translate3d(6px, -4px, 0) scale(0.95);
+  transform-origin: top right;
+  filter: blur(3px);
+  pointer-events: none;
+  transition:
+    opacity 130ms ease,
+    transform 200ms cubic-bezier(0.4, 0, 1, 1),
+    filter 130ms ease;
+}
+
+.is-expanded .layer-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  pointer-events: auto;
+  transition:
+    opacity 220ms ease 75ms,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 35ms,
+    filter 220ms ease 65ms;
 }
