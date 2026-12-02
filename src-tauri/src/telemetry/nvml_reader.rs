@@ -58,6 +58,15 @@ impl NvmlReader {
         if snap.gpu_power_w.is_none() {
             snap.gpu_power_w = dev.power_usage().ok().map(|mw| mw as f64 / 1000.0);
         }
+        if snap.gpu_fan_pct.is_none() {
+            snap.gpu_fan_pct = dev.fan_speed(0).ok().map(|v| v as f64);
+        }
+        if snap.gpu_enc_pct.is_none() {
+            snap.gpu_enc_pct = dev.encoder_utilization().ok().map(|u| u.utilization as f64);
+        }
+        if snap.gpu_dec_pct.is_none() {
+            snap.gpu_dec_pct = dev.decoder_utilization().ok().map(|u| u.utilization as f64);
+        }
         if let Ok(util) = dev.utilization_rates() {
             if snap.gpu_usage_pct.is_none() {
                 snap.gpu_usage_pct = Some(util.gpu as f64);

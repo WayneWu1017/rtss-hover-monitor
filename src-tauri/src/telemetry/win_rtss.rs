@@ -202,6 +202,7 @@ fn map_layers(
         ram_used_gb: parse_num(layers.get(&ram_used)),
         ram_total_gb: parse_num(layers.get(&ram_total)),
         gpu_memory_ctrl_pct: parse_num(layers.get(&mc)),
+        ..Default::default()
     }
 }
 
