@@ -1,3 +1,17 @@
+export interface FanReading {
+  label: string;
+  rpm: number;
+}
+
+export interface DiskDriveStat {
+  letter: string;
+  activePct: number | null;
+  readMbS: number | null;
+  writeMbS: number | null;
+  freeGb: number | null;
+  totalGb: number | null;
+}
+
 export interface TelemetrySnapshot {
   provider: string;
   providerDetail: string;
@@ -22,6 +36,17 @@ export interface TelemetrySnapshot {
   vramTotalGb: number | null;
   ramUsedGb: number | null;
   ramTotalGb: number | null;
+
+  gpuFanPct: number | null;
+  gpuFanRpm: number | null;
+  gpuEncPct: number | null;
+  gpuDecPct: number | null;
+  fanSource: string | null;
+  fans: FanReading[];
+  disks: DiskDriveStat[];
+  netDownMbS: number | null;
+  netUpMbS: number | null;
+  uptimeSecs: number | null;
 }
 
 export type CollapseStyle = "pill" | "tab";

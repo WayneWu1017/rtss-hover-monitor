@@ -1,5 +1,25 @@
 use serde::Serialize;
 
+/// A single fan/tachometer reading.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FanReading {
+    pub label: String,
+    pub rpm: f64,
+}
+
+/// Per-drive activity and capacity statistics.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskDriveStat {
+    pub letter: String,
+    pub active_pct: Option<f64>,
+    pub read_mb_s: Option<f64>,
+    pub write_mb_s: Option<f64>,
+    pub free_gb: Option<f64>,
+    pub total_gb: Option<f64>,
+}
+
 /// Unified hardware telemetry snapshot emitted to the frontend.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +47,17 @@ pub struct TelemetrySnapshot {
     pub vram_total_gb: Option<f64>,
     pub ram_used_gb: Option<f64>,
     pub ram_total_gb: Option<f64>,
+
+    pub gpu_fan_pct: Option<f64>,
+    pub gpu_fan_rpm: Option<f64>,
+    pub gpu_enc_pct: Option<f64>,
+    pub gpu_dec_pct: Option<f64>,
+    pub fan_source: Option<String>,
+    pub fans: Vec<FanReading>,
+    pub disks: Vec<DiskDriveStat>,
+    pub net_down_mb_s: Option<f64>,
+    pub net_up_mb_s: Option<f64>,
+    pub uptime_secs: Option<u64>,
 }
 
 /// Compacts a verbose CPU brand string (e.g. "AMD Ryzen 7 9700X 8-Core Processor" -> "R7 9700X").

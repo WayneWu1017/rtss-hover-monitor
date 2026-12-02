@@ -5,11 +5,15 @@ pub mod types;
 pub mod linux;
 
 #[cfg(windows)]
+pub mod win_io;
+#[cfg(windows)]
 pub mod win_native;
 #[cfg(windows)]
 pub mod win_pawnio;
 #[cfg(windows)]
 pub mod win_rtss;
+#[cfg(windows)]
+pub mod win_sensors;
 
 use nvml_reader::NvmlReader;
 use types::TelemetrySnapshot;
@@ -19,9 +23,13 @@ use types::TelemetrySnapshot;
 pub struct TelemetryCollector {
     nvml: NvmlReader,
     #[cfg(windows)]
+    win_io: win_io::WinIoReader,
+    #[cfg(windows)]
     win_native: win_native::WinNativeReader,
     #[cfg(windows)]
     pawnio: win_pawnio::PawnIoReader,
+    #[cfg(windows)]
+    win_sensors: win_sensors::WinSensorReader,
     #[cfg(target_os = "linux")]
     linux: linux::LinuxReader,
 }
@@ -31,9 +39,13 @@ impl TelemetryCollector {
         Self {
             nvml: NvmlReader::new(),
             #[cfg(windows)]
+            win_io: win_io::WinIoReader::new(),
+            #[cfg(windows)]
             win_native: win_native::WinNativeReader::new(),
             #[cfg(windows)]
             pawnio: win_pawnio::PawnIoReader::new(),
+            #[cfg(windows)]
+            win_sensors: win_sensors::WinSensorReader::new(),
             #[cfg(target_os = "linux")]
             linux: linux::LinuxReader::new(),
         }
@@ -71,6 +83,8 @@ impl TelemetryCollector {
             snap.provider_detail = "PawnIO + NVML".to_string();
             self.nvml.fill(&mut snap);
             self.win_native.fill(&mut snap);
+            self.win_io.fill(&mut snap);
+            self.win_sensors.fill(&mut snap);
             if let Some(rtss) = win_rtss::read() {
                 snap.fps_text = rtss.fps_text;
             }
@@ -87,6 +101,8 @@ impl TelemetryCollector {
         if let Some(mut rtss_snap) = win_rtss::read() {
             self.nvml.fill(&mut rtss_snap);
             self.win_native.fill(&mut rtss_snap);
+            self.win_io.fill(&mut rtss_snap);
+            self.win_sensors.fill(&mut rtss_snap);
             if rtss_snap.total_power_w.is_none() {
                 rtss_snap.total_power_w = rtss_snap
                     .gpu_power_w
@@ -101,6 +117,8 @@ impl TelemetryCollector {
         snap.provider_detail = "Standalone (NVML)".to_string();
         self.nvml.fill(&mut snap);
         self.win_native.fill(&mut snap);
+        self.win_io.fill(&mut snap);
+        self.win_sensors.fill(&mut snap);
         snap
     }
 
@@ -133,6 +151,19 @@ mod tests {
             types::compact_gpu_name("NVIDIA GeForce RTX 5060 Ti"),
             "RTX 5060 Ti"
         );
+    }
+
+    #[test]
+    fn test_snapshot_serialization_defaults() {
+        let snap = TelemetrySnapshot::default();
+        assert!(snap.fans.is_empty());
+        assert!(snap.disks.is_empty());
+
+        let json = serde_json::to_string(&snap).expect("serialize snapshot");
+        assert!(json.contains("\"gpuFanPct\""));
+        assert!(json.contains("\"netDownMbS\""));
+        assert!(json.contains("\"fans\""));
+        assert!(json.contains("\"disks\""));
     }
 
     #[test]
