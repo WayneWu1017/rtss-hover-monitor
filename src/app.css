@@ -17,8 +17,6 @@ body,
 @layer components {
   .glass-shell {
     position: fixed;
-    top: 8px;
-    right: 8px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.24);
     background: linear-gradient(
@@ -54,6 +52,26 @@ body,
       0 3px 8px rgba(0, 0, 0, 0.30),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
       inset 0 -1px 0 0 rgba(0, 0, 0, 0.36);
+  }
+
+  .glass-shell[data-h="left"] {
+    left: 8px;
+    right: auto;
+  }
+
+  .glass-shell[data-h="right"] {
+    right: 8px;
+    left: auto;
+  }
+
+  .glass-shell[data-v="top"] {
+    top: 8px;
+    bottom: auto;
+  }
+
+  .glass-shell[data-v="bottom"] {
+    bottom: 8px;
+    top: auto;
   }
 }
 
@@ -127,12 +145,8 @@ body,
 
 .layer-panel {
   position: absolute;
-  top: 0;
-  right: 0;
   width: 296px;
   opacity: 0;
-  transform: translate3d(6px, -4px, 0) scale(0.95);
-  transform-origin: top right;
   filter: blur(3px);
   pointer-events: none;
   transition:
@@ -141,7 +155,47 @@ body,
     filter 130ms ease;
 }
 
-.is-expanded .layer-panel {
+.glass-shell[data-h="left"] .layer-panel {
+  left: 0;
+  right: auto;
+}
+
+.glass-shell[data-h="right"] .layer-panel {
+  right: 0;
+  left: auto;
+}
+
+.glass-shell[data-v="top"] .layer-panel {
+  top: 0;
+  bottom: auto;
+}
+
+.glass-shell[data-v="bottom"] .layer-panel {
+  bottom: 0;
+  top: auto;
+}
+
+.glass-shell:not(.is-expanded)[data-h="right"][data-v="top"] .layer-panel {
+  transform-origin: top right;
+  transform: translate3d(6px, -4px, 0) scale(0.95);
+}
+
+.glass-shell:not(.is-expanded)[data-h="left"][data-v="top"] .layer-panel {
+  transform-origin: top left;
+  transform: translate3d(-6px, -4px, 0) scale(0.95);
+}
+
+.glass-shell:not(.is-expanded)[data-h="right"][data-v="bottom"] .layer-panel {
+  transform-origin: bottom right;
+  transform: translate3d(6px, 4px, 0) scale(0.95);
+}
+
+.glass-shell:not(.is-expanded)[data-h="left"][data-v="bottom"] .layer-panel {
+  transform-origin: bottom left;
+  transform: translate3d(-6px, 4px, 0) scale(0.95);
+}
+
+.glass-shell.is-expanded .layer-panel {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   filter: blur(0px);

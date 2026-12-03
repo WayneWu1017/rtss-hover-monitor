@@ -3,7 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import type { CollapseStyle, TelemetrySnapshot } from "./types";
+  import type { AnchorCorner, CollapseStyle, TelemetrySnapshot } from "./types";
   import TempRing from "./lib/TempRing.svelte";
   import { fmtRate, fmtUptime, pctClass, tempClass } from "./lib/formatters";
 
@@ -52,6 +52,7 @@
   let collapseStyle = $state<CollapseStyle>("pill");
   let userMoved = $state(false);
   let fixedCanvas = $state(false);
+  let anchor = $state<AnchorCorner>({ horizontal: "right", vertical: "top" });
 
   let pillMeasureEl = $state<HTMLElement | null>(null);
   let panelMeasureEl = $state<HTMLElement | null>(null);
@@ -62,23 +63,19 @@
   let unlistenTelemetry: UnlistenFn | null = null;
   let unlistenTray: UnlistenFn | null = null;
   let unlistenHover: UnlistenFn | null = null;
+  let unlistenAnchor: UnlistenFn | null = null;
 
   const win = getCurrentWindow();
 
-  let shellWidth = $derived(
-    isExpanded
-      ? EXPANDED_WIDTH
-      : collapseStyle === "pill"
-        ? Math.max(pillWidth, 40)
-        : TAB_SIZE.width
+  const collapsedWidth = $derived(
+    collapseStyle === "pill" ? Math.max(pillWidth, 40) : TAB_SIZE.width
   );
-  let shellHeight = $derived(
-    isExpanded
-      ? panelHeight
-      : collapseStyle === "pill"
-        ? PILL_HEIGHT
-        : TAB_SIZE.height
+  const collapsedHeight = $derived(
+    collapseStyle === "pill" ? PILL_HEIGHT : TAB_SIZE.height
   );
+
+  let shellWidth = $derived(isExpanded ? EXPANDED_WIDTH : collapsedWidth);
+  let shellHeight = $derived(isExpanded ? panelHeight : collapsedHeight);
   let shellRadius = $derived(isExpanded ? 16 : collapseStyle === "pill" ? 17 : 8);
 
   function measurePill() {
@@ -96,7 +93,15 @@
   }
 
   async function syncShellSize() {
-    await invoke("update_hitbox", { width: shellWidth, height: shellHeight });
+    await invoke("update_hitbox", {
+      width: shellWidth,
+      height: shellHeight,
+      isExpanded,
+      collapsedWidth,
+      collapsedHeight,
+      expandedWidth: EXPANDED_WIDTH,
+      expandedHeight: panelHeight,
+    });
     if (!fixedCanvas) {
       await invoke("resize_anchored", {
         width: shellWidth,
@@ -104,6 +109,12 @@
         snapTopRight: !userMoved,
       });
     }
+  }
+
+  async function reconcileAnchor() {
+    if (isExpanded) return;
+    const next = await invoke<AnchorCorner>("reconcile_anchor");
+    anchor = next;
   }
 
   function setExpanded(next: boolean) {
@@ -154,17 +165,20 @@
     setExpanded(isPinned || isExpanded);
   }
 
-  function setStyle(style: CollapseStyle) {
+  async function setStyle(style: CollapseStyle) {
     collapseStyle = style;
     showMenu = false;
     if (isExpanded && !isPinned) {
       setExpanded(false);
     }
+    await tick();
+    if (!isExpanded) void reconcileAnchor();
   }
 
   async function snapTopRight() {
     userMoved = false;
     showMenu = false;
+    anchor = { horizontal: "right", vertical: "top" };
     await syncShellSize();
     await invoke("snap_to_top_right");
   }
@@ -193,6 +207,7 @@
     } finally {
       if (fixedCanvas) {
         await invoke("set_dragging", { dragging: false });
+        if (!isExpanded) void reconcileAnchor();
       }
     }
   }
@@ -262,6 +277,10 @@
     const _height = shellHeight;
     void _width;
     void _height;
+    void isExpanded;
+    void collapsedWidth;
+    void collapsedHeight;
+    void panelHeight;
     void syncShellSize();
   });
 
@@ -298,9 +317,14 @@
           break;
         case "snap":
           userMoved = false;
+          anchor = { horizontal: "right", vertical: "top" };
           void syncShellSize();
           break;
       }
+    });
+
+    unlistenAnchor = await listen<AnchorCorner>("anchor-changed", (event) => {
+      anchor = event.payload;
     });
   });
 
@@ -309,6 +333,7 @@
     unlistenTelemetry?.();
     unlistenTray?.();
     unlistenHover?.();
+    unlistenAnchor?.();
   });
 </script>
 
@@ -329,14 +354,21 @@
 <div class="fixed inset-0 pointer-events-none">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="glass-shell fixed top-2 right-2 pointer-events-auto text-zinc-100"
+    class="glass-shell fixed pointer-events-auto text-zinc-100"
     class:is-expanded={isExpanded}
+    data-h={anchor.horizontal}
+    data-v={anchor.vertical}
     style="width: {shellWidth}px; height: {shellHeight}px; border-radius: {shellRadius}px;"
     onmouseenter={handleDomMouseEnter}
     onmouseleave={handleDomMouseLeave}
     oncontextmenu={handleContextMenu}
     onmousedown={handleMouseDown}
     onwheel={handleWheel}
+    ontransitionend={(e) => {
+      if (!isExpanded && e.target === e.currentTarget && e.propertyName === "width") {
+        void reconcileAnchor();
+      }
+    }}
   >
     <div class="glass-grain"></div>
     <div class="glass-sheen"></div>
