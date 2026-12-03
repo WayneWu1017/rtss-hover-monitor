@@ -50,3 +50,11 @@ export interface TelemetrySnapshot {
 }
 
 export type CollapseStyle = "pill" | "tab";
+
+export type HorizontalAnchor = "left" | "right";
+export type VerticalAnchor = "top" | "bottom";
+
+export interface AnchorCorner {
+  horizontal: HorizontalAnchor;
+  vertical: VerticalAnchor;
+}

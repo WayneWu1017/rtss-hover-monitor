@@ -1,3 +1,4 @@
+pub mod anchor;
 mod telemetry;
 
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,12 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, W
 use telemetry::types::TelemetrySnapshot;
 use telemetry::TelemetryCollector;
 
+use crate::anchor::{
+    resolve_anchor_and_window_pos, AnchorCorner, HorizontalAnchor, PixelRect, VerticalAnchor,
+};
+#[cfg(target_os = "windows")]
+use crate::anchor::box_rect_in_canvas;
+
 const CANVAS_WIDTH: f64 = 356.0;
 const CANVAS_HEIGHT: f64 = 296.0;
 const EDGE_INSET: f64 = 8.0;
@@ -19,6 +26,12 @@ struct HitboxState {
     width: f64,
     height: f64,
     dragging: bool,
+    is_expanded: bool,
+    collapsed_width: f64,
+    collapsed_height: f64,
+    expanded_width: f64,
+    expanded_height: f64,
+    anchor: AnchorCorner,
 }
 
 impl Default for HitboxState {
@@ -27,6 +40,12 @@ impl Default for HitboxState {
             width: 186.0,
             height: 32.0,
             dragging: false,
+            is_expanded: false,
+            collapsed_width: 186.0,
+            collapsed_height: 32.0,
+            expanded_width: 296.0,
+            expanded_height: 204.0,
+            anchor: AnchorCorner::default(),
         }
     }
 }
@@ -47,10 +66,24 @@ fn is_fixed_canvas() -> bool {
 }
 
 #[tauri::command]
-fn update_hitbox(state: State<'_, AppState>, width: f64, height: f64) {
+fn update_hitbox(
+    state: State<'_, AppState>,
+    width: f64,
+    height: f64,
+    is_expanded: bool,
+    collapsed_width: f64,
+    collapsed_height: f64,
+    expanded_width: f64,
+    expanded_height: f64,
+) {
     if let Ok(mut guard) = state.hitbox.lock() {
         guard.width = width.clamp(12.0, CANVAS_WIDTH - EDGE_INSET);
         guard.height = height.clamp(12.0, CANVAS_HEIGHT - EDGE_INSET);
+        guard.is_expanded = is_expanded;
+        guard.collapsed_width = collapsed_width;
+        guard.collapsed_height = collapsed_height;
+        guard.expanded_width = expanded_width;
+        guard.expanded_height = expanded_height;
     }
 }
 
@@ -62,29 +95,162 @@ fn set_dragging(state: State<'_, AppState>, dragging: bool) {
 }
 
 #[tauri::command]
+fn reconcile_anchor(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<AnchorCorner, String> {
+    reconcile_window_anchor(&window, &state.hitbox)
+}
+
+/// Find the work area of the monitor containing the point `(x, y)` (physical
+/// pixels), falling back to the window's current monitor, then the primary one.
+fn monitor_work_area_for_point(window: &WebviewWindow, x: i32, y: i32) -> Option<PixelRect> {
+    if let Ok(monitors) = window.available_monitors() {
+        for m in monitors {
+            let pos = m.position();
+            let size = m.size();
+            let right = pos.x + size.width as i32;
+            let bottom = pos.y + size.height as i32;
+            if x >= pos.x && x < right && y >= pos.y && y < bottom {
+                let area = m.work_area();
+                return Some(PixelRect {
+                    x: area.position.x,
+                    y: area.position.y,
+                    width: area.size.width as i32,
+                    height: area.size.height as i32,
+                });
+            }
+        }
+    }
+
+    let fallback = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())?;
+    let area = fallback.work_area();
+    Some(PixelRect {
+        x: area.position.x,
+        y: area.position.y,
+        width: area.size.width as i32,
+        height: area.size.height as i32,
+    })
+}
+
+/// Resolve the 4-corner anchor for the pill's current screen position and move
+/// the window so the collapsed pill stays put while the expanded card fits
+/// inside the monitor work area.
+fn reconcile_window_anchor(
+    window: &WebviewWindow,
+    hitbox: &Arc<Mutex<HitboxState>>,
+) -> Result<AnchorCorner, String> {
+    let (current_anchor, collapsed_width, collapsed_height, expanded_width, expanded_height) = {
+        let guard = hitbox.lock().map_err(|e| e.to_string())?;
+        (
+            guard.anchor,
+            guard.collapsed_width,
+            guard.collapsed_height,
+            guard.expanded_width,
+            guard.expanded_height,
+        )
+    };
+
+    if !cfg!(target_os = "windows") {
+        return Ok(current_anchor);
+    }
+
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let canvas_w_px = (CANVAS_WIDTH * scale).round() as i32;
+    let canvas_h_px = (CANVAS_HEIGHT * scale).round() as i32;
+    let inset_px = (EDGE_INSET * scale).round() as i32;
+    let pill_w_px = (collapsed_width * scale).round() as i32;
+    let pill_h_px = (collapsed_height * scale).round() as i32;
+    let exp_w_px = (expanded_width * scale).round() as i32;
+    let exp_h_px = (expanded_height * scale).round() as i32;
+
+    let pill = crate::anchor::pill_screen_rect(
+        pos.x,
+        pos.y,
+        canvas_w_px,
+        canvas_h_px,
+        inset_px,
+        pill_w_px,
+        pill_h_px,
+        current_anchor,
+    );
+    let work_area = monitor_work_area_for_point(window, pill.x + pill.width / 2, pill.y + pill.height / 2);
+
+    let Some(wa) = work_area else {
+        return Ok(current_anchor);
+    };
+
+    let (new_anchor, new_win_x, new_win_y) = resolve_anchor_and_window_pos(
+        pos.x,
+        pos.y,
+        canvas_w_px,
+        canvas_h_px,
+        inset_px,
+        pill_w_px,
+        pill_h_px,
+        exp_w_px,
+        exp_h_px,
+        current_anchor,
+        wa,
+    );
+
+    if let Ok(mut guard) = hitbox.lock() {
+        if !guard.is_expanded {
+            guard.anchor = new_anchor;
+        }
+    }
+
+    if new_win_x != pos.x || new_win_y != pos.y {
+        window
+            .set_position(PhysicalPosition::new(new_win_x, new_win_y))
+            .map_err(|e| e.to_string())?;
+    }
+
+    if new_anchor != current_anchor {
+        let _ = window.emit("anchor-changed", new_anchor);
+    }
+
+    Ok(new_anchor)
+}
+
+#[tauri::command]
 fn resize_anchored(
     window: WebviewWindow,
+    state: State<'_, AppState>,
     width: f64,
     height: f64,
     snap_top_right: bool,
 ) -> Result<(), String> {
     if cfg!(target_os = "windows") {
         if snap_top_right {
-            return snap_to_top_right(window);
+            return snap_to_top_right_inner(&window, &state.hitbox);
         }
         return Ok(());
     }
 
     let scale = window.scale_factor().unwrap_or(1.0);
     let new_phys_w = (width * scale).round() as i32;
+    let new_phys_h = (height * scale).round() as i32;
 
     if snap_top_right {
         position_at_top_right(&window, new_phys_w, scale)?;
     } else if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
-        let right_edge = pos.x + size.width as i32;
-        let new_x = right_edge - new_phys_w;
+        let anchor = state.hitbox.lock().map(|g| g.anchor).unwrap_or_default();
+        let new_x = match anchor.horizontal {
+            HorizontalAnchor::Left => pos.x,
+            HorizontalAnchor::Right => pos.x + size.width as i32 - new_phys_w,
+        };
+        let new_y = match anchor.vertical {
+            VerticalAnchor::Top => pos.y,
+            VerticalAnchor::Bottom => pos.y + size.height as i32 - new_phys_h,
+        };
         window
-            .set_position(PhysicalPosition::new(new_x, pos.y))
+            .set_position(PhysicalPosition::new(new_x, new_y))
             .map_err(|e| e.to_string())?;
     }
 
@@ -94,7 +260,19 @@ fn resize_anchored(
 }
 
 #[tauri::command]
-fn snap_to_top_right(window: WebviewWindow) -> Result<(), String> {
+fn snap_to_top_right(window: WebviewWindow, state: State<'_, AppState>) -> Result<(), String> {
+    snap_to_top_right_inner(&window, &state.hitbox)
+}
+
+fn snap_to_top_right_inner(
+    window: &WebviewWindow,
+    hitbox: &Arc<Mutex<HitboxState>>,
+) -> Result<(), String> {
+    if let Ok(mut guard) = hitbox.lock() {
+        guard.anchor = AnchorCorner::default();
+    }
+    let _ = window.emit("anchor-changed", AnchorCorner::default());
+
     let scale = window.scale_factor().unwrap_or(1.0);
     let width = if cfg!(target_os = "windows") {
         (CANVAS_WIDTH * scale).round() as i32
@@ -104,7 +282,7 @@ fn snap_to_top_right(window: WebviewWindow) -> Result<(), String> {
             .map(|s| s.width as i32)
             .unwrap_or((CANVAS_WIDTH * scale).round() as i32)
     };
-    position_at_top_right(&window, width, scale)
+    position_at_top_right(window, width, scale)
 }
 
 #[tauri::command]
@@ -147,6 +325,7 @@ fn start_cursor_tracker(window: WebviewWindow, hitbox: Arc<Mutex<HitboxState>>) 
     std::thread::spawn(move || {
         let mut capturing = false;
         let mut last_inside = false;
+        let mut was_dragging = false;
 
         loop {
             std::thread::sleep(Duration::from_millis(18));
@@ -159,22 +338,48 @@ fn start_cursor_tracker(window: WebviewWindow, hitbox: Arc<Mutex<HitboxState>>) 
 
             let lbutton_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
 
-            let (width, height, dragging) = match hitbox.lock() {
+            let (width, height, dragging, is_expanded, anchor) = match hitbox.lock() {
                 Ok(mut guard) => {
                     if guard.dragging && !lbutton_down {
                         guard.dragging = false;
                     }
-                    (guard.width, guard.height, guard.dragging)
+                    (
+                        guard.width,
+                        guard.height,
+                        guard.dragging,
+                        guard.is_expanded,
+                        guard.anchor,
+                    )
                 }
                 Err(_) => continue,
             };
 
+            // Drag just ended: reconcile the anchor outside the mutex lock so
+            // the pill snaps to the nearest fitting canvas corner.
+            if was_dragging && !dragging && !is_expanded {
+                let _ = reconcile_window_anchor(&window, &hitbox);
+            }
+            was_dragging = dragging;
+
             let inside = if let Ok(pos) = window.outer_position() {
                 let scale = window.scale_factor().unwrap_or(1.0);
-                let right_px = pos.x + ((CANVAS_WIDTH - EDGE_INSET) * scale).round() as i32;
-                let top_px = pos.y + (EDGE_INSET * scale).round() as i32;
-                let left_px = right_px - (width * scale).round() as i32;
-                let bottom_px = top_px + (height * scale).round() as i32;
+                let canvas_w_px = (CANVAS_WIDTH * scale).round() as i32;
+                let canvas_h_px = (CANVAS_HEIGHT * scale).round() as i32;
+                let inset_px = (EDGE_INSET * scale).round() as i32;
+                let box_w_px = (width * scale).round() as i32;
+                let box_h_px = (height * scale).round() as i32;
+                let rect = box_rect_in_canvas(
+                    canvas_w_px,
+                    canvas_h_px,
+                    inset_px,
+                    box_w_px,
+                    box_h_px,
+                    anchor,
+                );
+                let left_px = pos.x + rect.x;
+                let right_px = left_px + rect.width;
+                let top_px = pos.y + rect.y;
+                let bottom_px = top_px + rect.height;
                 let pad = (3.0 * scale).round() as i32;
 
                 pt.x >= left_px - pad
@@ -229,7 +434,8 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "snap" => {
                 if let Some(win) = app.get_webview_window("main") {
-                    let _ = snap_to_top_right(win);
+                    let state = app.state::<AppState>();
+                    let _ = snap_to_top_right_inner(&win, &state.hitbox);
                 }
                 let _ = app.emit("tray-action", "snap");
             }
@@ -271,6 +477,7 @@ pub fn run() {
             is_fixed_canvas,
             update_hitbox,
             set_dragging,
+            reconcile_anchor,
             resize_anchored,
             snap_to_top_right,
             quit_app
@@ -280,7 +487,10 @@ pub fn run() {
 
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_size(LogicalSize::new(CANVAS_WIDTH, CANVAS_HEIGHT));
-                let _ = snap_to_top_right(win.clone());
+                {
+                    let state = app.state::<AppState>();
+                    let _ = snap_to_top_right_inner(&win, &state.hitbox);
+                }
 
                 #[cfg(target_os = "windows")]
                 start_cursor_tracker(win, bg_hitbox);
