@@ -1,0 +1,21 @@
+{
+  "build": {
+    "beforeBuildCommand": "powershell -ExecutionPolicy Bypass -File scripts/prepare-bundle.ps1"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "resources/hover-monitor-service.exe": "hover-monitor-service.exe",
+      "resources/modules/AMDFamily17.bin": "modules/AMDFamily17.bin",
+      "resources/modules/IntelMSR.bin": "modules/IntelMSR.bin",
+      "resources/redist/PawnIO_setup.exe": "redist/PawnIO_setup.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    }
+  }
+}

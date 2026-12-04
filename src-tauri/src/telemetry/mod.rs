@@ -77,10 +77,12 @@ impl TelemetryCollector {
         let mut snap = TelemetrySnapshot::default();
 
         // Tier 1: PawnIO direct kernel access (no RTSS required).
-        let pawnio_ok = self.pawnio.fill(&mut snap);
-        if pawnio_ok {
+        if let Some(source) = self.pawnio.fill(&mut snap) {
             snap.provider = "pawnio".to_string();
-            snap.provider_detail = "PawnIO + NVML".to_string();
+            snap.provider_detail = match source {
+                win_pawnio::PawnIoSource::Service => "PawnIO Service + NVML".to_string(),
+                win_pawnio::PawnIoSource::Direct => "PawnIO + NVML".to_string(),
+            };
             self.nvml.fill(&mut snap);
             self.win_native.fill(&mut snap);
             self.win_io.fill(&mut snap);

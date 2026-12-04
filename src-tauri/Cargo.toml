@@ -1,3 +1,6 @@
+[workspace]
+members = ["pawnio-core", "pawnio-service"]
+
 [package]
 name = "rtss-hover-monitor"
 version = "0.2.0"
@@ -20,6 +23,7 @@ nvml-wrapper = "0.10"
 regex = "1"
 
 [target.'cfg(windows)'.dependencies]
+pawnio-core = { path = "pawnio-core" }
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_NetworkManagement_IpHelper",
