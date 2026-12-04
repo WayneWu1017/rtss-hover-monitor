@@ -118,7 +118,7 @@ mod win {
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
-    use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, HANDLE, HMODULE};
+    use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE};
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
     use super::{
@@ -241,7 +241,6 @@ mod win {
                 }
                 if load_fn(handle, blob.as_ptr(), blob.len()) < 0 {
                     (self.close_fn)(handle);
-                    CloseHandle(handle);
                     FreeLibrary(dll);
                     return failed(self);
                 }
@@ -386,7 +385,6 @@ mod win {
             unsafe {
                 if !self.handle.is_null() {
                     (self.close_fn)(self.handle);
-                    CloseHandle(self.handle);
                     self.handle = std::ptr::null_mut();
                 }
                 if !self.dll.is_null() {
@@ -459,6 +457,42 @@ mod win {
 
     unsafe extern "system" fn dummy_close(_: HANDLE) -> i32 {
         0
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// `cleanup()` must hand the driver handle back to PawnIOLib.dll only:
+        /// the DLL owns that handle's lifetime, so calling Win32 `CloseHandle`
+        /// on it is a double-close. A real event handle stays valid for the
+        /// whole test because the injected `close_fn` is a no-op.
+        #[cfg(windows)]
+        #[test]
+        fn test_cleanup_does_not_call_win32_close_handle_directly() {
+            let ev =
+                unsafe { windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+            assert!(!ev.is_null(), "CreateEventW must hand back a real handle");
+
+            // Stands in for the driver DLL's close function: it does not close
+            // the handle here (its internal handle lifetime is tracked
+            // separately by this test).
+            unsafe extern "system" fn noop_close(_: windows_sys::Win32::Foundation::HANDLE) -> i32 {
+                0
+            }
+
+            let mut engine = PawnIoEngine::new();
+            engine.handle = ev;
+            engine.close_fn = noop_close;
+
+            engine.cleanup();
+            assert!(engine.handle.is_null(), "cleanup() must clear the handle");
+
+            // The event handle must still be owned by us: a successful
+            // CloseHandle proves cleanup() never closed it behind our back.
+            let closed = unsafe { windows_sys::Win32::Foundation::CloseHandle(ev) };
+            assert_ne!(closed, 0, "cleanup() must not call Win32 CloseHandle on the driver handle");
+        }
     }
 }
 

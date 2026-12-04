@@ -18,8 +18,8 @@ use windows_sys::Win32::Security::Authorization::{
 };
 use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_ATTRIBUTE_NORMAL, PIPE_ACCESS_DUPLEX,
-    OPEN_EXISTING,
+    CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_ATTRIBUTE_NORMAL,
+    FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, WaitNamedPipeW, PIPE_READMODE_MESSAGE,
@@ -95,9 +95,9 @@ impl PipeServer {
         let handle = unsafe {
             CreateNamedPipeW(
                 wide.as_ptr(),
-                PIPE_ACCESS_DUPLEX,
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
                 PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                4,
+                1,
                 64,
                 64,
                 50,
@@ -408,5 +408,16 @@ mod tests {
         wake_pipe_named(&pipe);
 
         server_thread.join().expect("server thread").expect("serve_once should succeed");
+    }
+
+    #[test]
+    fn test_pipe_server_rejects_duplicate_server_instance() {
+        let pipe = unique_pipe_name("dup");
+        let _first = PipeServer::create_named(&pipe).expect("first pipe server");
+
+        assert!(
+            PipeServer::create_named(&pipe).is_err(),
+            "a second server instance on the same pipe name must be rejected"
+        );
     }
 }

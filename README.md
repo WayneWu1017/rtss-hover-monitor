@@ -37,7 +37,7 @@ npm run tauri dev
 npm run tauri build -- --no-bundle
 
 # Build the NSIS installer bundle (runs scripts/prepare-bundle.ps1 first)
-npm run tauri build
+npm run tauri:bundle
 ```
 
 On Windows, the standalone release executable is output to:
@@ -48,7 +48,7 @@ The NSIS installer is output to:
 
 ## Building the NSIS Installer (Windows)
 
-`npm run tauri build` executes `scripts/prepare-bundle.ps1` (`beforeBuildCommand`), which:
+`npm run tauri:bundle` (`tauri build --config src-tauri/tauri.bundle.conf.json`) executes `scripts/prepare-bundle.ps1` (`beforeBuildCommand`), which:
 1. Builds the frontend (`npm run build`) and the `hover-monitor-service` binary (`cargo build -p hover-monitor-service --release`).
 2. Stages `hover-monitor-service.exe`, the PawnIO module blobs (`AMDFamily17.bin`, `IntelMSR.bin`), and `PawnIO_setup.exe` into the gitignored `src-tauri/resources/` directory.
 3. Caches third-party redistributables in `vendor/` and verifies pinned SHA-256 checksums for every file (the build fails on any mismatch).

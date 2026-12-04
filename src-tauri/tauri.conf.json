@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "powershell -ExecutionPolicy Bypass -File scripts/prepare-bundle.ps1",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -30,24 +30,12 @@
     }
   },
   "bundle": {
-    "active": true,
-    "targets": ["nsis"],
-    "resources": {
-      "resources/hover-monitor-service.exe": "hover-monitor-service.exe",
-      "resources/modules/AMDFamily17.bin": "modules/AMDFamily17.bin",
-      "resources/modules/IntelMSR.bin": "modules/IntelMSR.bin",
-      "resources/redist/PawnIO_setup.exe": "redist/PawnIO_setup.exe"
-    },
+    "active": false,
+    "targets": "all",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
-    ],
-    "windows": {
-      "nsis": {
-        "installMode": "perMachine",
-        "installerHooks": "./windows/hooks.nsh"
-      }
-    }
+    ]
   }
 }
