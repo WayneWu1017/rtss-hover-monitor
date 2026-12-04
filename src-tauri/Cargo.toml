@@ -1,3 +1,6 @@
+[workspace]
+members = ["pawnio-core"]
+
 [package]
 name = "rtss-hover-monitor"
 version = "0.2.0"
