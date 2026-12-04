@@ -1,0 +1,10 @@
+[package]
+name = "hover-monitor-service"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+pawnio-core = { path = "../pawnio-core" }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"

@@ -1,5 +1,5 @@
 [workspace]
-members = ["pawnio-core"]
+members = ["pawnio-core", "pawnio-service"]
 
 [package]
 name = "rtss-hover-monitor"
