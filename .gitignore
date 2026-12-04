@@ -6,3 +6,5 @@ src-tauri/target/
 *.user
 .vs/
 backup_*/
+src-tauri/resources/
+vendor/
