@@ -49,6 +49,22 @@ export interface TelemetrySnapshot {
   uptimeSecs: number | null;
 }
 
+export type Locale = "en" | "zh-TW";
+
+export type PageId = "page1" | "page2";
+
+export interface LayoutItem {
+  id: string;
+  span: 1 | 2;
+}
+
+export interface LayoutConfig {
+  version: 1;
+  locale: Locale;
+  page1: LayoutItem[];
+  page2: LayoutItem[];
+}
+
 export type CollapseStyle = "pill" | "tab";
 
 export type HorizontalAnchor = "left" | "right";
