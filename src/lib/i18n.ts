@@ -83,7 +83,7 @@ const EN_MESSAGES: LocaleMessages = {
   p1Short: "P1",
   p2Short: "P2",
   dragHint: "Drag ⋮⋮ to reorder; click ⬌ to toggle width (Page 2 hides when empty)",
-  dragFooterNote: "Dashed cyan border: dragging to swap slot (supports left ↔ right, up ↕ down)",
+  dragFooterNote: "Dashed cyan border: dragging to swap slot (left ↔ right, up ↕ down)",
   fullSpanBadge: "(Full Row)",
   offlineBadge: "Offline",
   emptyPageHint: "No metrics on this page. Check items on the left to add.",
