@@ -2,12 +2,18 @@ pub mod anchor;
 pub mod config;
 mod telemetry;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
+
+use crate::config::{LayoutConfig, Locale};
 
 use telemetry::types::TelemetrySnapshot;
 use telemetry::TelemetryCollector;
@@ -54,6 +60,152 @@ impl Default for HitboxState {
 struct AppState {
     latest: Arc<Mutex<TelemetrySnapshot>>,
     hitbox: Arc<Mutex<HitboxState>>,
+    layout: Arc<Mutex<LayoutConfig>>,
+    config_path: PathBuf,
+    tray_items: Arc<Mutex<Option<TrayMenuItems<tauri::Wry>>>>,
+}
+
+/// Localized system-tray menu labels.
+struct TrayLabels {
+    pub pin: &'static str,
+    pub pill: &'static str,
+    pub tab: &'static str,
+    pub snap: &'static str,
+    pub settings: &'static str,
+    pub exit: &'static str,
+}
+
+fn tray_labels(locale: Locale) -> TrayLabels {
+    match locale {
+        Locale::En => TrayLabels {
+            pin: "Pin / Unpin Expanded",
+            pill: "Collapsed: Numeric Pill",
+            tab: "Collapsed: Edge Tab",
+            snap: "Snap to Top-Right",
+            settings: "Settings...",
+            exit: "Exit",
+        },
+        Locale::ZhTw => TrayLabels {
+            pin: "固定 / 取消固定展開面板",
+            pill: "收合樣式：數字膠囊",
+            tab: "收合樣式：邊緣分頁",
+            snap: "吸附至右上角",
+            settings: "設定...",
+            exit: "離開",
+        },
+    }
+}
+
+/// Handles to the tray menu items so their text can be updated when the
+/// locale changes.
+struct TrayMenuItems<R: tauri::Runtime> {
+    pin: MenuItem<R>,
+    pill: MenuItem<R>,
+    tab: MenuItem<R>,
+    snap: MenuItem<R>,
+    settings: MenuItem<R>,
+    exit: MenuItem<R>,
+}
+
+/// Re-localizes the tray menu items held in `AppState` for `locale`.
+fn update_tray_locale(app: &AppHandle, locale: Locale) {
+    let labels = tray_labels(locale);
+    let state = app.state::<AppState>();
+    let guard = state.tray_items.lock();
+    if let Ok(guard) = guard {
+        if let Some(items) = guard.as_ref() {
+            let _ = items.pin.set_text(labels.pin);
+            let _ = items.pill.set_text(labels.pill);
+            let _ = items.tab.set_text(labels.tab);
+            let _ = items.snap.set_text(labels.snap);
+            let _ = items.settings.set_text(labels.settings);
+            let _ = items.exit.set_text(labels.exit);
+        }
+    }
+}
+
+/// Focuses the existing Settings window, or creates it on first use.
+fn open_settings_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(
+        app,
+        "settings",
+        WebviewUrl::App("index.html?window=settings".into()),
+    )
+    .title("Hover Monitor Settings")
+    .inner_size(644.0, 476.0)
+    .decorations(false)
+    .transparent(true)
+    .resizable(false)
+    .center()
+    .skip_taskbar(false)
+    .always_on_top(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_layout_config(state: State<'_, AppState>) -> LayoutConfig {
+    state
+        .layout
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| config::default_layout_from_snapshot(&TelemetrySnapshot::default(), Locale::En))
+}
+
+#[tauri::command]
+fn save_layout_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: LayoutConfig,
+) -> Result<LayoutConfig, String> {
+    let saved = config::sanitize_config(config);
+    config::save_config(&state.config_path, &saved)?;
+
+    if let Ok(mut guard) = state.layout.lock() {
+        *guard = saved.clone();
+    }
+    update_tray_locale(&app, saved.locale);
+    let _ = app.emit("layout-config-changed", &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn reset_layout_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LayoutConfig, String> {
+    let current_locale = state
+        .layout
+        .lock()
+        .map(|g| g.locale)
+        .unwrap_or_default();
+    let snap = state
+        .latest
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let reset = config::default_layout_from_snapshot(&snap, current_locale);
+    config::save_config(&state.config_path, &reset)?;
+
+    if let Ok(mut guard) = state.layout.lock() {
+        *guard = reset.clone();
+    }
+    update_tray_locale(&app, reset.locale);
+    let _ = app.emit("layout-config-changed", &reset);
+    Ok(reset)
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings_window(&app)
 }
 
 #[tauri::command]
@@ -406,17 +558,27 @@ fn start_cursor_tracker(window: WebviewWindow, hitbox: Arc<Mutex<HitboxState>>) 
     });
 }
 
-fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let pin_item = MenuItem::with_id(app, "toggle_pin", "Pin / Unpin Expanded", true, None::<&str>)?;
-    let pill_item = MenuItem::with_id(app, "style_pill", "Collapsed: Numeric Pill", true, None::<&str>)?;
-    let tab_item = MenuItem::with_id(app, "style_tab", "Collapsed: Edge Tab", true, None::<&str>)?;
-    let snap_item = MenuItem::with_id(app, "snap", "Snap to Top-Right", true, None::<&str>)?;
+fn setup_tray(app: &AppHandle, locale: Locale) -> tauri::Result<TrayMenuItems<tauri::Wry>> {
+    let labels = tray_labels(locale);
+    let pin_item = MenuItem::with_id(app, "toggle_pin", labels.pin, true, None::<&str>)?;
+    let pill_item = MenuItem::with_id(app, "style_pill", labels.pill, true, None::<&str>)?;
+    let tab_item = MenuItem::with_id(app, "style_tab", labels.tab, true, None::<&str>)?;
+    let snap_item = MenuItem::with_id(app, "snap", labels.snap, true, None::<&str>)?;
+    let settings_item = MenuItem::with_id(app, "settings", labels.settings, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let exit_item = MenuItem::with_id(app, "exit", "Exit", true, None::<&str>)?;
+    let exit_item = MenuItem::with_id(app, "exit", labels.exit, true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
-        &[&pin_item, &pill_item, &tab_item, &snap_item, &sep, &exit_item],
+        &[
+            &pin_item,
+            &pill_item,
+            &tab_item,
+            &snap_item,
+            &settings_item,
+            &sep,
+            &exit_item,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::new()
@@ -440,6 +602,11 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
                 let _ = app.emit("tray-action", "snap");
             }
+            "settings" => {
+                if let Err(err) = open_settings_window(app) {
+                    eprintln!("failed to open settings window: {err}");
+                }
+            }
             "exit" => app.exit(0),
             _ => {}
         })
@@ -459,20 +626,26 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
-    Ok(())
+    Ok(TrayMenuItems {
+        pin: pin_item,
+        pill: pill_item,
+        tab: tab_item,
+        snap: snap_item,
+        settings: settings_item,
+        exit: exit_item,
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut collector = TelemetryCollector::new();
     let initial = collector.collect();
-    let latest = Arc::new(Mutex::new(initial));
+    let latest = Arc::new(Mutex::new(initial.clone()));
     let hitbox = Arc::new(Mutex::new(HitboxState::default()));
     let bg_latest = Arc::clone(&latest);
     let bg_hitbox = Arc::clone(&hitbox);
 
     tauri::Builder::default()
-        .manage(AppState { latest, hitbox })
         .invoke_handler(tauri::generate_handler![
             get_telemetry,
             is_fixed_canvas,
@@ -481,10 +654,35 @@ pub fn run() {
             reconcile_anchor,
             resize_anchored,
             snap_to_top_right,
-            quit_app
+            quit_app,
+            get_layout_config,
+            save_layout_config,
+            reset_layout_config,
+            open_settings
         ])
         .setup(move |app| {
-            setup_tray(app.handle())?;
+            let config_path = app
+                .path()
+                .app_config_dir()
+                .map(|dir| dir.join("layout.json"))
+                .unwrap_or_else(|_| PathBuf::from("layout.json"));
+            let cfg = config::load_or_init_config(&config_path, &initial);
+            let layout = Arc::new(Mutex::new(cfg.clone()));
+            let tray_items: Arc<Mutex<Option<TrayMenuItems<tauri::Wry>>>> =
+                Arc::new(Mutex::new(None));
+
+            let items = setup_tray(app.handle(), cfg.locale)?;
+            if let Ok(mut guard) = tray_items.lock() {
+                *guard = Some(items);
+            }
+
+            app.manage(AppState {
+                latest,
+                hitbox,
+                layout,
+                config_path,
+                tray_items,
+            });
 
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_size(LogicalSize::new(CANVAS_WIDTH, CANVAS_HEIGHT));
@@ -511,4 +709,30 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Locale;
+
+    #[test]
+    fn test_tray_labels_en_and_zh_tw() {
+        let en = tray_labels(Locale::En);
+        let zh = tray_labels(Locale::ZhTw);
+
+        for s in [en.pin, en.pill, en.tab, en.snap, en.settings, en.exit] {
+            assert!(!s.trim().is_empty());
+        }
+        for s in [zh.pin, zh.pill, zh.tab, zh.snap, zh.settings, zh.exit] {
+            assert!(!s.trim().is_empty());
+        }
+
+        assert_ne!(en.pin, zh.pin);
+        assert_ne!(en.pill, zh.pill);
+        assert_ne!(en.tab, zh.tab);
+        assert_ne!(en.snap, zh.snap);
+        assert_ne!(en.settings, zh.settings);
+        assert_ne!(en.exit, zh.exit);
+    }
 }
