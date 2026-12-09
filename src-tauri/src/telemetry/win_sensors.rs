@@ -41,7 +41,7 @@ impl WinSensorReader {
     pub fn fill(&mut self, snap: &mut TelemetrySnapshot) {
         if let Some((fans, gpu_fan_rpm)) = read_hwinfo_sm2() {
             if !fans.is_empty() || gpu_fan_rpm.is_some() {
-                snap.fans = fans.into_iter().take(3).collect();
+                snap.fans = fans.into_iter().take(8).collect();
                 snap.fan_source = Some("HWiNFO".to_string());
                 if snap.gpu_fan_rpm.is_none() {
                     snap.gpu_fan_rpm = gpu_fan_rpm;
@@ -59,7 +59,7 @@ impl WinSensorReader {
         match read_lhm_json() {
             Some((fans, gpu_fan_rpm)) => {
                 if !fans.is_empty() || gpu_fan_rpm.is_some() {
-                    snap.fans = fans.into_iter().take(3).collect();
+                    snap.fans = fans.into_iter().take(8).collect();
                     snap.fan_source = Some("LHM".to_string());
                     if snap.gpu_fan_rpm.is_none() {
                         snap.gpu_fan_rpm = gpu_fan_rpm;

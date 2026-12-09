@@ -1,4 +1,5 @@
 pub mod anchor;
+pub mod config;
 mod telemetry;
 
 use std::sync::{Arc, Mutex};

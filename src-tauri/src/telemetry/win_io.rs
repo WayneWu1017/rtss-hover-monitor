@@ -16,7 +16,7 @@ const MB: f64 = 1_048_576.0;
 /// PDH returns this status when the caller asks for the required buffer size first.
 const PDH_MORE_DATA: u32 = 0x8000_07D2;
 /// Maximum number of drives surfaced in the UI.
-const MAX_UI_DRIVES: usize = 2;
+const MAX_UI_DRIVES: usize = 8;
 /// Safety cap while walking the interface table.
 const MAX_INTERFACES: usize = 256;
 /// MediaConnectStateConnected.
