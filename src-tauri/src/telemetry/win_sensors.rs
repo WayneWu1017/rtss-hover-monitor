@@ -24,6 +24,8 @@ const LHM_CONNECT_TIMEOUT: Duration = Duration::from_millis(40);
 const LHM_READ_TIMEOUT: Duration = Duration::from_millis(50);
 const LHM_RETRY_AFTER: Duration = Duration::from_secs(5);
 const LHM_MAX_BODY: usize = 1 << 20;
+/// Maximum number of non-GPU fans surfaced in the UI.
+const MAX_UI_FANS: usize = 8;
 
 /// Optional fan source: HWiNFO shared memory (SM2) first, then LibreHardwareMonitor HTTP JSON.
 pub struct WinSensorReader {
@@ -41,7 +43,7 @@ impl WinSensorReader {
     pub fn fill(&mut self, snap: &mut TelemetrySnapshot) {
         if let Some((fans, gpu_fan_rpm)) = read_hwinfo_sm2() {
             if !fans.is_empty() || gpu_fan_rpm.is_some() {
-                snap.fans = fans.into_iter().take(8).collect();
+                snap.fans = fans.into_iter().take(MAX_UI_FANS).collect();
                 snap.fan_source = Some("HWiNFO".to_string());
                 if snap.gpu_fan_rpm.is_none() {
                     snap.gpu_fan_rpm = gpu_fan_rpm;
@@ -59,7 +61,7 @@ impl WinSensorReader {
         match read_lhm_json() {
             Some((fans, gpu_fan_rpm)) => {
                 if !fans.is_empty() || gpu_fan_rpm.is_some() {
-                    snap.fans = fans.into_iter().take(8).collect();
+                    snap.fans = fans.into_iter().take(MAX_UI_FANS).collect();
                     snap.fan_source = Some("LHM".to_string());
                     if snap.gpu_fan_rpm.is_none() {
                         snap.gpu_fan_rpm = gpu_fan_rpm;
@@ -302,7 +304,7 @@ pub(crate) fn parse_lhm_json(json_str: &str) -> (Vec<FanReading>, Option<f64>) {
     let mut fans: Vec<FanReading> = Vec::new();
     let mut gpu_fan_rpm: Option<f64> = None;
     walk_lhm(&value, false, &mut fans, &mut gpu_fan_rpm);
-    fans.truncate(3);
+    fans.truncate(MAX_UI_FANS);
     (fans, gpu_fan_rpm)
 }
 
@@ -367,7 +369,7 @@ fn walk_lhm(
                             if gpu_fan_rpm.is_none() {
                                 *gpu_fan_rpm = Some(rpm);
                             }
-                        } else if fans.len() < 3 {
+                        } else if fans.len() < MAX_UI_FANS {
                             let label = if title.is_empty() {
                                 "Fan".to_string()
                             } else {
@@ -481,5 +483,22 @@ mod tests {
         assert_eq!(fans[1].label, "Sys1");
         assert_eq!(fans[1].rpm, 890.0);
         assert_eq!(gpu, Some(1450.0));
+    }
+
+    #[test]
+    fn test_parse_lhm_json_extracts_up_to_8_fans() {
+        let json = r#"[
+            {"Type":"sensor","Name":"Fan #1","Text":"Fan #1","Value":"800 RPM"},
+            {"Type":"sensor","Name":"Fan #2","Text":"Fan #2","Value":"850 RPM"},
+            {"Type":"sensor","Name":"Fan #3","Text":"Fan #3","Value":"900 RPM"},
+            {"Type":"sensor","Name":"Fan #4","Text":"Fan #4","Value":"950 RPM"},
+            {"Type":"sensor","Name":"Fan #5","Text":"Fan #5","Value":"1000 RPM"},
+            {"Type":"sensor","Name":"Fan #6","Text":"Fan #6","Value":"1050 RPM"},
+            {"Type":"sensor","Name":"Fan #7","Text":"Fan #7","Value":"1100 RPM"},
+            {"Type":"sensor","Name":"Fan #8","Text":"Fan #8","Value":"1150 RPM"},
+            {"Type":"sensor","Name":"Fan #9","Text":"Fan #9","Value":"1200 RPM"}
+        ]"#;
+        let (fans, _) = parse_lhm_json(json);
+        assert_eq!(fans.len(), 8);
     }
 }

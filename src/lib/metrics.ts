@@ -474,3 +474,11 @@ export function toggleItemSpan(items: LayoutItem[], id: string): LayoutItem[] {
     item.id === id ? { ...item, span: item.span === 1 ? 2 : 1 } : item,
   );
 }
+
+/** Clamps measured expanded-panel scrollHeight within the 356x296 Windows canvas (<= 280px). */
+export function resolveExpandedHeight(
+  scrollHeight: number,
+  currentHeight: number,
+): number {
+  return scrollHeight > 40 ? Math.min(280, scrollHeight) : currentHeight;
+}

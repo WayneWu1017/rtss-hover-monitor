@@ -5,7 +5,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { AnchorCorner, CollapseStyle, LayoutConfig, PageId, TelemetrySnapshot } from "./types";
   import TempRing from "./lib/TempRing.svelte";
-  import { resolveRenderableCells } from "./lib/metrics";
+  import { resolveExpandedHeight, resolveRenderableCells } from "./lib/metrics";
   import { getMessages } from "./lib/i18n";
 
   const PILL_HEIGHT = 34;
@@ -97,9 +97,7 @@
   function measurePanel() {
     if (!panelMeasureEl) return;
     const h = Math.ceil(panelMeasureEl.scrollHeight);
-    if (h > 100) {
-      panelHeight = Math.min(280, h);
-    }
+    panelHeight = resolveExpandedHeight(h, panelHeight);
   }
 
   async function syncShellSize() {

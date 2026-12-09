@@ -4,6 +4,7 @@ import type { LayoutItem, TelemetrySnapshot } from "../types.ts";
 import {
   buildChecklistEntries,
   reorderLayoutItems,
+  resolveExpandedHeight,
   resolveRenderableCells,
   toggleItemSpan,
   toggleMetricInPage,
@@ -169,5 +170,11 @@ describe("metrics", () => {
 
     const added = toggleMetricInPage(removed, "disk:C:");
     assert.deepEqual(added[added.length - 1], { id: "disk:C:", span: 2 });
+  });
+
+  it("test_resolve_expanded_height_shrinks_for_compact_layouts", () => {
+    assert.equal(resolveExpandedHeight(91, 204), 91);
+    assert.equal(resolveExpandedHeight(320, 204), 280);
+    assert.equal(resolveExpandedHeight(0, 204), 204);
   });
 });
