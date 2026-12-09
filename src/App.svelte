@@ -3,9 +3,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import type { AnchorCorner, CollapseStyle, TelemetrySnapshot } from "./types";
+  import type { AnchorCorner, CollapseStyle, LayoutConfig, PageId, TelemetrySnapshot } from "./types";
   import TempRing from "./lib/TempRing.svelte";
-  import { fmtRate, fmtUptime, pctClass, tempClass } from "./lib/formatters";
+  import { resolveRenderableCells } from "./lib/metrics";
+  import { getMessages } from "./lib/i18n";
 
   const PILL_HEIGHT = 34;
   const TAB_SIZE = { width: 16, height: 42 };
@@ -48,7 +49,8 @@
   let isExpanded = $state(false);
   let isPinned = $state(false);
   let showMenu = $state(false);
-  let expandedPage = $state<"core" | "io">("core");
+  let layoutConfig = $state<LayoutConfig>({ version: 1, locale: "en", page1: [], page2: [] });
+  let activePage = $state<PageId>("page1");
   let collapseStyle = $state<CollapseStyle>("pill");
   let userMoved = $state(false);
   let fixedCanvas = $state(false);
@@ -56,6 +58,7 @@
 
   let pillMeasureEl = $state<HTMLElement | null>(null);
   let panelMeasureEl = $state<HTMLElement | null>(null);
+  let gridScrollEl = $state<HTMLElement | null>(null);
   let pillWidth = $state(190);
   let panelHeight = $state(BASE_EXPANDED_HEIGHT);
 
@@ -64,8 +67,15 @@
   let unlistenTray: UnlistenFn | null = null;
   let unlistenHover: UnlistenFn | null = null;
   let unlistenAnchor: UnlistenFn | null = null;
+  let unlistenLayout: UnlistenFn | null = null;
 
   const win = getCurrentWindow();
+
+  const messages = $derived(getMessages(layoutConfig.locale));
+  const page1Cells = $derived(resolveRenderableCells(layoutConfig.page1, snap, layoutConfig.locale));
+  const page2Cells = $derived(resolveRenderableCells(layoutConfig.page2, snap, layoutConfig.locale));
+  const hasPage2 = $derived(page2Cells.length > 0);
+  const activeCells = $derived(activePage === "page2" && hasPage2 ? page2Cells : page1Cells);
 
   const collapsedWidth = $derived(
     collapseStyle === "pill" ? Math.max(pillWidth, 40) : TAB_SIZE.width
@@ -88,7 +98,7 @@
     if (!panelMeasureEl) return;
     const h = Math.ceil(panelMeasureEl.scrollHeight);
     if (h > 100) {
-      panelHeight = h;
+      panelHeight = Math.min(280, h);
     }
   }
 
@@ -122,14 +132,24 @@
     isExpanded = next;
     if (!next) {
       showMenu = false;
-      expandedPage = "core";
+      activePage = "page1";
     }
   }
 
   function handleWheel(e: WheelEvent) {
     if (!isExpanded) return;
-    e.preventDefault();
-    expandedPage = expandedPage === "core" ? "io" : "core";
+    if (
+      gridScrollEl &&
+      gridScrollEl.scrollHeight > gridScrollEl.clientHeight + 1 &&
+      e.target instanceof Node &&
+      gridScrollEl.contains(e.target)
+    ) {
+      return;
+    }
+    if (hasPage2) {
+      e.preventDefault();
+      activePage = activePage === "page1" ? "page2" : "page1";
+    }
   }
 
   function handleMouseEnter() {
@@ -212,33 +232,18 @@
     }
   }
 
-  function fmt(v: number | null, decimals = 0, unit = ""): string {
-    return v === null || Number.isNaN(v) ? "--" : `${v.toFixed(decimals)}${unit}`;
-  }
-
-  function fmtMem(used: number | null, total: number | null): string {
-    if (used === null) return "--";
-    return total !== null ? `${used.toFixed(1)} / ${total.toFixed(0)}G` : `${used.toFixed(1)}G`;
-  }
-
-  let vramPct = $derived(
-    snap.vramUsedGb !== null && snap.vramTotalGb
-      ? (snap.vramUsedGb / snap.vramTotalGb) * 100
-      : null
-  );
-  let ramPct = $derived(
-    snap.ramUsedGb !== null && snap.ramTotalGb
-      ? (snap.ramUsedGb / snap.ramTotalGb) * 100
-      : null
-  );
   let maxTemp = $derived(Math.max(snap.gpuTempC ?? 0, snap.cpuTempC ?? 0));
   let dotColor = $derived(
-    maxTemp >= 75 || (vramPct ?? 0) >= 85
+    maxTemp >= 75 || (fmtMemPct(snap.vramUsedGb, snap.vramTotalGb) ?? 0) >= 85
       ? "bg-red-400 text-red-400"
-      : maxTemp >= 65 || (vramPct ?? 0) >= 75
+      : maxTemp >= 65 || (fmtMemPct(snap.vramUsedGb, snap.vramTotalGb) ?? 0) >= 75
         ? "bg-amber-300 text-amber-300"
         : "bg-emerald-300 text-emerald-300"
   );
+
+  function fmtMemPct(used: number | null, total: number | null): number | null {
+    return used !== null && total ? (used / total) * 100 : null;
+  }
 
   let pillPower = $derived(
     snap.totalPowerW !== null
@@ -250,22 +255,19 @@
   let pillRam = $derived(
     snap.ramUsedGb !== null ? `${snap.ramUsedGb.toFixed(1)}G` : "--G"
   );
-  let cpuUsageDisplay = $derived(
-    snap.cpuUsagePct === null
-      ? "--"
-      : snap.cpuMaxThreadPct !== null
-        ? `${snap.cpuUsagePct.toFixed(0)}% (max ${snap.cpuMaxThreadPct.toFixed(0)}%)`
-        : `${snap.cpuUsagePct.toFixed(0)}%`
-  );
+
+  $effect(() => {
+    if (!hasPage2 && activePage === "page2") activePage = "page1";
+  });
 
   $effect(() => {
     // Track everything that can change rendered geometry, then re-measure.
+    void activeCells;
+    void showMenu;
+    void activePage;
+    void layoutConfig.locale;
     void pillPower;
     void pillRam;
-    void expandedPage;
-    void showMenu;
-    void snap.fans.length;
-    void snap.disks.length;
     void tick().then(() => {
       measurePill();
       measurePanel();
@@ -287,6 +289,7 @@
   onMount(async () => {
     fixedCanvas = await invoke<boolean>("is_fixed_canvas");
     snap = await invoke<TelemetrySnapshot>("get_telemetry");
+    layoutConfig = await invoke<LayoutConfig>("get_layout_config");
     await tick();
     measurePill();
     measurePanel();
@@ -326,6 +329,10 @@
     unlistenAnchor = await listen<AnchorCorner>("anchor-changed", (event) => {
       anchor = event.payload;
     });
+
+    unlistenLayout = await listen<LayoutConfig>("layout-config-changed", (event) => {
+      layoutConfig = event.payload;
+    });
   });
 
   onDestroy(() => {
@@ -334,6 +341,7 @@
     unlistenTray?.();
     unlistenHover?.();
     unlistenAnchor?.();
+    unlistenLayout?.();
   });
 </script>
 
@@ -396,189 +404,83 @@
     </div>
 
     <div class="layer-panel px-3 py-2.5" bind:this={panelMeasureEl}>
-      {#if expandedPage === "core"}
-        <div class="text-[11.5px] leading-tight glass-text">
-          <!-- Header -->
-          <div class="grid grid-cols-[58px_88px_1fr_18px] items-center gap-1">
-            <span class="text-[10px] font-bold tracking-wider text-zinc-300/80">MONITOR</span>
-            <span class="text-right font-bold text-emerald-300 truncate">
-              {snap.gpuName ?? "GPU"}
-            </span>
-            <span class="text-right font-bold text-cyan-300 truncate">
-              {snap.cpuName ?? "CPU"}
-            </span>
-            <button
-              type="button"
-              class="text-center text-xs cursor-pointer hover:text-amber-300 {isPinned ? 'text-amber-400' : 'text-zinc-400'}"
-              title="Pin / Unpin"
-              onclick={togglePin}
-            >
-              {isPinned ? "●" : "○"}
-            </button>
-          </div>
-
-          <div class="glass-divider mt-1"></div>
-
-          <!-- Metrics -->
-          <div class="mt-1.5 space-y-1 font-semibold">
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Clock</span>
-              <span class="text-right text-emerald-300">{fmt(snap.gpuClockMhz, 0, " MHz")}</span>
-              <span class="text-right text-cyan-300">{fmt(snap.cpuClockMhz, 0, " MHz")}</span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Temp</span>
-              <span class={`text-right ${tempClass(snap.gpuTempC, "text-emerald-300")}`}>
-                {fmt(snap.gpuTempC, 0, " °C")}
-              </span>
-              <span class={`text-right ${tempClass(snap.cpuTempC, "text-cyan-300")}`}>
-                {fmt(snap.cpuTempC, 0, " °C")}
-              </span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Power</span>
-              <span class="text-right text-emerald-300">{fmt(snap.gpuPowerW, 1, " W")}</span>
-              <span class="text-right text-cyan-300">{fmt(snap.cpuPowerW, 1, " W")}</span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Usage</span>
-              <span class={`text-right ${pctClass(snap.gpuUsagePct, "text-emerald-300")}`}>
-                {fmt(snap.gpuUsagePct, 0, " %")}
-              </span>
-              <span class={`text-right ${pctClass(snap.cpuUsagePct, "text-cyan-300")}`}>
-                {cpuUsageDisplay}
-              </span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Memory</span>
-              <span class={`text-right ${pctClass(vramPct, "text-emerald-300")}`}>
-                {fmtMem(snap.vramUsedGb, snap.vramTotalGb)}
-              </span>
-              <span class={`text-right ${pctClass(ramPct, "text-cyan-300")}`}>
-                {fmtMem(snap.ramUsedGb, snap.ramTotalGb)}
-              </span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">MC / Sum</span>
-              <span class={`text-right ${pctClass(snap.gpuMemoryCtrlPct, "text-emerald-300")}`}>
-                {fmt(snap.gpuMemoryCtrlPct, 0, " % MC")}
-              </span>
-              <span class="text-right text-amber-400">{fmt(snap.totalPowerW, 0, " W All")}</span>
-            </div>
-          </div>
-        </div>
-      {:else}
-        <div class="text-[11.5px] leading-tight">
-          <!-- Header -->
-          <div class="grid grid-cols-[58px_88px_1fr_18px] items-center gap-1">
-            <span class="text-[10px] font-bold tracking-wider text-zinc-300/80 col-span-2">
-              SYSTEM · I/O &amp; FAN
-            </span>
-            <span class="text-right text-[10px] font-semibold text-zinc-300/75 truncate">
-              {snap.fanSource ? `${snap.fanSource} + Win32` : "NVML + Win32"}
-            </span>
-            <button
-              type="button"
-              class="text-center text-xs cursor-pointer hover:text-amber-300 {isPinned ? 'text-amber-400' : 'text-zinc-400'}"
-              title="Pin / Unpin"
-              onclick={togglePin}
-            >
-              {isPinned ? "●" : "○"}
-            </button>
-          </div>
-
-          <div class="glass-divider mt-1"></div>
-
-          <!-- Metrics -->
-          <div class="mt-1.5 space-y-1 font-semibold">
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">GPU Fan</span>
-              <span class="text-right text-emerald-300">{fmt(snap.gpuFanPct, 0, " %")}</span>
-              <span class="text-right text-emerald-300">
-                {snap.gpuFanRpm !== null ? `${snap.gpuFanRpm.toFixed(0)} RPM` : "-- RPM"}
-              </span>
-            </div>
-
-            {#if snap.fans.length > 0}
-              <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-                <span class="text-zinc-300/75 font-normal">CPU / Sys</span>
-                <span class="text-right text-cyan-300 truncate">
-                  {snap.fans[0]?.label} {snap.fans[0] ? `${snap.fans[0].rpm.toFixed(0)} RPM` : ""}
-                </span>
-                <span class="text-right text-zinc-200 truncate">
-                  {snap.fans[1] ? `${snap.fans[1].label} ${snap.fans[1].rpm.toFixed(0)} RPM` : ""}
-                </span>
-              </div>
-            {/if}
-
-            {#each snap.disks.slice(0, 2) as d}
-              <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-                <span class="text-zinc-300/75 font-normal">Disk {d.letter}</span>
-                <span class={`text-right ${pctClass(d.activePct, "text-emerald-300")}`}>
-                  {fmt(d.activePct, 0, "% Act")}
-                </span>
-                <span class="text-right text-zinc-200 tabular-nums">
-                  R {fmtRate(d.readMbS)} / W {fmtRate(d.writeMbS)}
-                </span>
-              </div>
-            {/each}
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">Network</span>
-              <span class="text-right text-cyan-300 tabular-nums">↓ {fmtRate(snap.netDownMbS)}/s</span>
-              <span class="text-right text-emerald-300 tabular-nums">↑ {fmtRate(snap.netUpMbS)}/s</span>
-            </div>
-
-            <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-              <span class="text-zinc-300/75 font-normal">GPU Enc</span>
-              <span class={`text-right ${pctClass(snap.gpuEncPct, "text-emerald-300")}`}>
-                Enc {fmt(snap.gpuEncPct, 0, "%")}
-              </span>
-              <span class={`text-right ${pctClass(snap.gpuDecPct, "text-cyan-300")}`}>
-                Dec {fmt(snap.gpuDecPct, 0, "%")}
-              </span>
-            </div>
-
-            {#if snap.fans.length === 0}
-              <div class="grid grid-cols-[58px_88px_1fr] items-center gap-1">
-                <span class="text-zinc-300/75 font-normal">Storage</span>
-                <span class="text-right text-zinc-200">
-                  {snap.disks[0]?.letter ?? "C:"} {fmt(snap.disks[0]?.freeGb ?? null, 0, "G Free")}
-                </span>
-                <span class="text-right text-zinc-200">Up {fmtUptime(snap.uptimeSecs)}</span>
-              </div>
-            {/if}
-          </div>
-
-        </div>
-      {/if}
-
-      <!-- Shared footer -->
-      <div class="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-zinc-300/75 glass-text">
-        <span class="truncate">
-          {expandedPage === "core" ? snap.providerDetail : "Scroll / Click"}
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-1 text-[11.5px] leading-tight glass-text">
+        <span class="text-[10px] font-bold tracking-wider text-zinc-400">
+          {messages.monitorHeader}
         </span>
         <button
           type="button"
-          data-no-drag
-          class="shrink-0 px-1.5 py-0.5 rounded-full border border-white/10 bg-white/6 cursor-pointer hover:bg-white/15 whitespace-nowrap"
-          title="Switch page (or scroll)"
-          onclick={() => (expandedPage = expandedPage === "core" ? "io" : "core")}
+          class="text-center text-xs cursor-pointer hover:text-amber-300 {isPinned ? 'text-amber-400' : 'text-zinc-400'}"
+          title={messages.pinTooltip}
+          onclick={togglePin}
         >
-          {#if expandedPage === "core"}
-            <span class="text-emerald-300">● Core</span>
-            <span class="mx-1 opacity-50">|</span>
-            <span class="opacity-60">○ I/O</span>
-          {:else}
-            <span class="opacity-60">○ Core</span>
-            <span class="mx-1 opacity-50">|</span>
-            <span class="text-cyan-300">● I/O</span>
-          {/if}
+          {isPinned ? "●" : "○"}
+        </button>
+      </div>
+
+      <div class="glass-divider mt-1"></div>
+
+      <!-- Metric grid -->
+      <div
+        bind:this={gridScrollEl}
+        data-no-drag
+        class="mt-1.5 metric-grid-2col panel-scroll"
+        class:is-menu-open={showMenu}
+      >
+        {#if activeCells.length === 0 && activePage === "page1"}
+          <div class="col-span-2 flex flex-col items-center gap-1.5 py-3 text-center">
+            <span class="text-[11px] text-zinc-400">{messages.noMetricsPrompt}</span>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded bg-white/6 border border-white/12 hover:bg-white/15 cursor-pointer text-[10.5px] text-emerald-300"
+              onclick={() => invoke("open_settings")}
+            >
+              {messages.openSettings}
+            </button>
+          </div>
+        {:else}
+          {#each activeCells as cell (cell.id)}
+            <div class="flex items-baseline justify-between gap-1.5 min-w-0" class:col-span-2={cell.span === 2}>
+              <span class="text-zinc-400 truncate text-[11px]">{cell.label}</span>
+              <span class={`font-mono font-bold tabular-nums text-[11px] shrink-0 ${cell.colorClass}`}>
+                {cell.valueText}
+              </span>
+            </div>
+          {/each}
+        {/if}
+      </div>
+
+      <!-- Footer -->
+      <div class="glass-divider mt-1.5"></div>
+      <div class="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-zinc-300/75 glass-text">
+        <span class="truncate">{snap.providerDetail}</span>
+        {#if hasPage2}
+          <button
+            type="button"
+            data-no-drag
+            class="shrink-0 rounded-full border border-white/12 bg-white/6 px-1.5 py-0.5 cursor-pointer hover:bg-white/15 whitespace-nowrap"
+            title={messages.switchPageTooltip}
+            onclick={() => (activePage = activePage === "page1" ? "page2" : "page1")}
+          >
+            {#if activePage === "page1"}
+              <span class="text-emerald-300">● {messages.p1Short}</span>
+              <span class="mx-1 opacity-50">|</span>
+              <span class="opacity-60">○ {messages.p2Short}</span>
+            {:else}
+              <span class="opacity-60">○ {messages.p1Short}</span>
+              <span class="mx-1 opacity-50">|</span>
+              <span class="text-emerald-300">● {messages.p2Short}</span>
+            {/if}
+          </button>
+        {/if}
+        <button
+          type="button"
+          data-no-drag
+          class="shrink-0 text-emerald-300/90 cursor-pointer hover:text-emerald-300"
+          onclick={() => invoke("open_settings")}
+        >
+          {messages.footerSettings}
         </button>
         <button
           type="button"
@@ -586,7 +488,7 @@
           class="shrink-0 opacity-70 cursor-pointer hover:text-zinc-200 hover:opacity-100"
           onclick={toggleMenu}
         >
-          Menu
+          {messages.footerMenu}
         </button>
       </div>
 
@@ -598,28 +500,35 @@
             class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
             onclick={togglePin}
           >
-            {isPinned ? "Unpin" : "Pin"}
+            {isPinned ? messages.unpin : messages.pin}
           </button>
           <button
             type="button"
             class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
             onclick={() => setStyle(collapseStyle === "pill" ? "tab" : "pill")}
           >
-            {collapseStyle === "pill" ? "Edge Tab" : "Pill"}
+            {collapseStyle === "pill" ? messages.edgeTab : messages.pill}
           </button>
           <button
             type="button"
             class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
             onclick={snapTopRight}
           >
-            Top-Right
+            {messages.topRight}
+          </button>
+          <button
+            type="button"
+            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
+            onclick={() => invoke("open_settings")}
+          >
+            {messages.footerSettings}
           </button>
           <button
             type="button"
             class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-red-500/20 text-red-300 cursor-pointer"
             onclick={() => invoke("quit_app")}
           >
-            Exit
+            {messages.exit}
           </button>
         </div>
       {/if}
