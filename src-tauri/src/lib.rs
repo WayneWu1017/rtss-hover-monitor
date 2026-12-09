@@ -142,6 +142,7 @@ fn open_settings_window(app: &AppHandle) -> Result<(), String> {
     .inner_size(644.0, 476.0)
     .decorations(false)
     .transparent(true)
+    .shadow(false)
     .resizable(false)
     .center()
     .skip_taskbar(false)
@@ -204,7 +205,7 @@ fn reset_layout_config(
 }
 
 #[tauri::command]
-fn open_settings(app: AppHandle) -> Result<(), String> {
+async fn open_settings(app: AppHandle) -> Result<(), String> {
     open_settings_window(&app)
 }
 
@@ -603,9 +604,12 @@ fn setup_tray(app: &AppHandle, locale: Locale) -> tauri::Result<TrayMenuItems<ta
                 let _ = app.emit("tray-action", "snap");
             }
             "settings" => {
-                if let Err(err) = open_settings_window(app) {
-                    eprintln!("failed to open settings window: {err}");
-                }
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    if let Err(err) = open_settings_window(&handle) {
+                        eprintln!("failed to open settings window: {err}");
+                    }
+                });
             }
             "exit" => app.exit(0),
             _ => {}
