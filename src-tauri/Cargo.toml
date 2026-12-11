@@ -3,7 +3,7 @@ members = ["pawnio-core", "pawnio-service"]
 
 [package]
 name = "rtss-hover-monitor"
-version = "0.4.0"
+version = "0.4.1"
 description = "Cross-platform hover-to-expand desktop hardware monitor (PawnIO / RTSS / NVML / Linux hwmon)"
 authors = ["WayneWu"]
 edition = "2021"
