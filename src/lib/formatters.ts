@@ -24,7 +24,7 @@ export function ringStrokeColor(
 ): string {
   if ((tempC ?? 0) >= 75 || (pct ?? 0) >= 85) return "#f87171";
   if ((tempC ?? 0) >= 65 || (pct ?? 0) >= 75) return "#fbbf24";
-  return accent === "cpu" ? "#67e8f9" : "#6ee7b7";
+  return accent === "cpu" ? "var(--hm-accent-cpu)" : "var(--hm-accent-gpu)";
 }
 
 export function fmtRate(mbps: number | null): string {
