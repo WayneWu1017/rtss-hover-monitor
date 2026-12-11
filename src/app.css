@@ -353,3 +353,61 @@ body,
 .hm-surface-btn:hover {
   background-color: rgba(var(--hm-text-primary-rgb), calc(var(--hm-btn-alpha) + 0.08));
 }
+
+/* Appearance tab inputs inside the fixed dark Settings shell */
+.settings-shell .settings-color {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.settings-shell .settings-color::-webkit-color-swatch-wrapper {
+  padding: 1px;
+}
+
+.settings-shell .settings-color::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+.settings-shell .settings-color::-moz-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+.settings-shell .settings-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+  cursor: pointer;
+}
+
+.settings-shell .settings-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #67e8f9;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+
+.settings-shell .settings-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #67e8f9;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
