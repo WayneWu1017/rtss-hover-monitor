@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { LayoutItem, TelemetrySnapshot } from "../types.ts";
+import { ringStrokeColor } from "./formatters.ts";
 import {
   buildChecklistEntries,
   reorderLayoutItems,
@@ -176,5 +177,50 @@ describe("metrics", () => {
     assert.equal(resolveExpandedHeight(91, 204), 91);
     assert.equal(resolveExpandedHeight(320, 204), 280);
     assert.equal(resolveExpandedHeight(0, 204), 204);
+  });
+
+  it("test_custom_accent_classes_and_warning_overrides", () => {
+    const coolSnap = makeSnapshot({
+      gpuTempC: 50,
+      cpuTempC: 50,
+      gpuUsagePct: 40,
+      cpuUsagePct: 40,
+      vramUsedGb: 4,
+      vramTotalGb: 16,
+    });
+    const normal = resolveRenderableCells(
+      [
+        { id: "gpu_temp", span: 1 },
+        { id: "cpu_temp", span: 1 },
+        { id: "total_power", span: 1 },
+      ],
+      coolSnap,
+      "en",
+    );
+    assert.equal(normal[0].colorClass, "hm-accent-gpu");
+    assert.equal(normal[1].colorClass, "hm-accent-cpu");
+    assert.equal(normal[2].colorClass, "hm-accent-power");
+
+    const hotSnap = makeSnapshot({
+      gpuTempC: 76,
+      cpuTempC: 67,
+    });
+    const warned = resolveRenderableCells(
+      [
+        { id: "gpu_temp", span: 1 },
+        { id: "cpu_temp", span: 1 },
+      ],
+      hotSnap,
+      "en",
+    );
+    assert.equal(warned[0].colorClass, "text-red-400");
+    assert.equal(warned[1].colorClass, "text-amber-400");
+  });
+
+  it("test_ring_stroke_color_uses_css_var_and_preserves_warnings", () => {
+    assert.equal(ringStrokeColor(40, 50, "cpu"), "var(--hm-accent-cpu)");
+    assert.equal(ringStrokeColor(40, 50, "gpu"), "var(--hm-accent-gpu)");
+    assert.equal(ringStrokeColor(80, 50, "gpu"), "#fbbf24");
+    assert.equal(ringStrokeColor(40, 78, "cpu"), "#f87171");
   });
 });

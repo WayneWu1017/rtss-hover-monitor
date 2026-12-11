@@ -7,6 +7,7 @@
   import TempRing from "./lib/TempRing.svelte";
   import { resolveExpandedHeight, resolveRenderableCells } from "./lib/metrics";
   import { getMessages } from "./lib/i18n";
+  import { DEFAULT_THEME, themeToCssVars } from "./lib/theme";
 
   const PILL_HEIGHT = 34;
   const TAB_SIZE = { width: 16, height: 42 };
@@ -49,7 +50,7 @@
   let isExpanded = $state(false);
   let isPinned = $state(false);
   let showMenu = $state(false);
-  let layoutConfig = $state<LayoutConfig>({ version: 1, locale: "en", page1: [], page2: [] });
+  let layoutConfig = $state<LayoutConfig>({ version: 1, locale: "en", page1: [], page2: [], theme: DEFAULT_THEME });
   let activePage = $state<PageId>("page1");
   let collapseStyle = $state<CollapseStyle>("pill");
   let userMoved = $state(false);
@@ -77,21 +78,33 @@
   const hasPage2 = $derived(page2Cells.length > 0);
   const activeCells = $derived(activePage === "page2" && hasPage2 ? page2Cells : page1Cells);
 
+  const fontScale = $derived(layoutConfig.theme?.fontScale ?? 1);
+  const expandedWidth = $derived(
+    Math.min(340, Math.round(EXPANDED_WIDTH * Math.max(1, 1 + (fontScale - 1) * 0.55)))
+  );
+  const pillHeight = $derived(
+    Math.max(PILL_HEIGHT, Math.round(PILL_HEIGHT * Math.max(1, 1 + (fontScale - 1) * 0.45)))
+  );
+  const ringSize = $derived(Math.round(24 * Math.max(0.95, Math.min(1.2, fontScale))));
+
   const collapsedWidth = $derived(
     collapseStyle === "pill" ? Math.max(pillWidth, 40) : TAB_SIZE.width
   );
   const collapsedHeight = $derived(
-    collapseStyle === "pill" ? PILL_HEIGHT : TAB_SIZE.height
+    collapseStyle === "pill" ? pillHeight : TAB_SIZE.height
   );
 
-  let shellWidth = $derived(isExpanded ? EXPANDED_WIDTH : collapsedWidth);
+  let shellWidth = $derived(isExpanded ? expandedWidth : collapsedWidth);
   let shellHeight = $derived(isExpanded ? panelHeight : collapsedHeight);
-  let shellRadius = $derived(isExpanded ? 16 : collapseStyle === "pill" ? 17 : 8);
+  let shellRadius = $derived(isExpanded ? 16 : collapseStyle === "pill" ? Math.round(pillHeight / 2) : 8);
+  let shellCssVars = $derived(
+    `${themeToCssVars(layoutConfig.theme, { isExpanded })}; --hm-panel-width: ${expandedWidth}px`
+  );
 
   function measurePill() {
     if (!pillMeasureEl) return;
     const measured = Math.ceil(pillMeasureEl.getBoundingClientRect().width) + 20;
-    pillWidth = Math.max(150, Math.min(260, measured));
+    pillWidth = Math.max(150, Math.min(310, measured));
   }
 
   function measurePanel() {
@@ -107,7 +120,7 @@
       isExpanded,
       collapsedWidth,
       collapsedHeight,
-      expandedWidth: EXPANDED_WIDTH,
+      expandedWidth,
       expandedHeight: panelHeight,
     });
     if (!fixedCanvas) {
@@ -236,7 +249,13 @@
       ? "bg-red-400 text-red-400"
       : maxTemp >= 65 || (fmtMemPct(snap.vramUsedGb, snap.vramTotalGb) ?? 0) >= 75
         ? "bg-amber-300 text-amber-300"
-        : "bg-emerald-300 text-emerald-300"
+        : ""
+  );
+
+  let dotStyle = $derived(
+    dotColor === ""
+      ? "box-shadow: 0 0 8px currentColor; background-color: var(--hm-accent-gpu); color: var(--hm-accent-gpu);"
+      : "box-shadow: 0 0 8px currentColor;"
   );
 
   function fmtMemPct(used: number | null, total: number | null): number | null {
@@ -264,6 +283,7 @@
     void showMenu;
     void activePage;
     void layoutConfig.locale;
+    void layoutConfig.theme.fontScale;
     void pillPower;
     void pillRam;
     void tick().then(() => {
@@ -280,6 +300,7 @@
     void isExpanded;
     void collapsedWidth;
     void collapsedHeight;
+    void expandedWidth;
     void panelHeight;
     void syncShellSize();
   });
@@ -348,23 +369,24 @@
   bind:this={pillMeasureEl}
   aria-hidden="true"
   class="fixed -top-96 left-0 pointer-events-none inline-flex items-center gap-1.5 whitespace-nowrap"
+  style="--hm-font-scale: {fontScale};"
 >
   <span class="w-[7px] h-[7px] shrink-0"></span>
-  <span class="text-[11px] font-bold tabular-nums">{pillPower}</span>
-  <span class="w-6 h-6 shrink-0"></span>
-  <span class="w-6 h-6 shrink-0"></span>
-  <span class="text-[11px] font-medium tabular-nums">{pillRam}</span>
+  <span class="font-bold tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillPower}</span>
+  <span class="shrink-0" style="width: {ringSize}px; height: {ringSize}px;"></span>
+  <span class="shrink-0" style="width: {ringSize}px; height: {ringSize}px;"></span>
+  <span class="font-medium tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillRam}</span>
 </div>
 
 <!-- Fixed transparent overlay canvas; glass-shell stays pinned top-right -->
 <div class="fixed inset-0 pointer-events-none">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="glass-shell fixed pointer-events-auto text-zinc-100"
+    class="glass-shell fixed pointer-events-auto hm-text-primary"
     class:is-expanded={isExpanded}
     data-h={anchor.horizontal}
     data-v={anchor.vertical}
-    style="width: {shellWidth}px; height: {shellHeight}px; border-radius: {shellRadius}px;"
+    style="width: {shellWidth}px; height: {shellHeight}px; border-radius: {shellRadius}px; {shellCssVars}"
     onmouseenter={handleDomMouseEnter}
     onmouseleave={handleDomMouseLeave}
     oncontextmenu={handleContextMenu}
@@ -384,32 +406,32 @@
         <div class="flex items-center gap-1.5 px-2.5 whitespace-nowrap">
           <span
             class={`w-[7px] h-[7px] rounded-full shrink-0 ${dotColor}`}
-            style="box-shadow: 0 0 8px currentColor;"
+            style={dotStyle}
           ></span>
-          <span class="text-[11px] font-bold tabular-nums">{pillPower}</span>
-          <TempRing pct={snap.cpuUsagePct} tempC={snap.cpuTempC} accent="cpu" size={24} />
-          <TempRing pct={snap.gpuUsagePct} tempC={snap.gpuTempC} accent="gpu" size={24} />
-          <span class="text-[11px] font-medium tabular-nums">{pillRam}</span>
+          <span class="font-bold tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillPower}</span>
+          <TempRing pct={snap.cpuUsagePct} tempC={snap.cpuTempC} accent="cpu" size={ringSize} />
+          <TempRing pct={snap.gpuUsagePct} tempC={snap.gpuTempC} accent="gpu" size={ringSize} />
+          <span class="font-medium tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillRam}</span>
         </div>
       {:else}
         <div class="flex items-center justify-center">
           <span
             class={`w-1.5 h-6 rounded-full ${dotColor}`}
-            style="box-shadow: 0 0 8px currentColor;"
+            style={dotStyle}
           ></span>
         </div>
       {/if}
     </div>
 
-    <div class="layer-panel px-3 py-2.5" bind:this={panelMeasureEl}>
+    <div class="layer-panel px-3 py-2.5 glass-text" bind:this={panelMeasureEl}>
       <!-- Header -->
-      <div class="flex items-center justify-between gap-1 text-[11.5px] leading-tight glass-text">
-        <span class="text-[10px] font-bold tracking-wider text-zinc-400">
+      <div class="flex items-center justify-between gap-1 leading-tight glass-text" style="font-size: calc(11.5px * var(--hm-font-scale));">
+        <span class="font-bold tracking-wider hm-text-label" style="font-size: calc(10px * var(--hm-font-scale));">
           {messages.monitorHeader}
         </span>
         <button
           type="button"
-          class="text-center text-xs cursor-pointer hover:text-amber-300 {isPinned ? 'text-amber-400' : 'text-zinc-400'}"
+          class="text-center text-xs cursor-pointer hover:text-amber-300 {isPinned ? 'hm-accent-power' : 'hm-text-label'}"
           title={messages.pinTooltip}
           onclick={togglePin}
         >
@@ -428,10 +450,11 @@
       >
         {#if activeCells.length === 0 && activePage === "page1"}
           <div class="col-span-2 flex flex-col items-center gap-1.5 py-3 text-center">
-            <span class="text-[11px] text-zinc-400">{messages.noMetricsPrompt}</span>
+            <span class="hm-text-label" style="font-size: calc(11px * var(--hm-font-scale));">{messages.noMetricsPrompt}</span>
             <button
               type="button"
-              class="px-2 py-0.5 rounded bg-white/6 border border-white/12 hover:bg-white/15 cursor-pointer text-[10.5px] text-emerald-300"
+              class="px-2 py-0.5 rounded hm-surface-btn border cursor-pointer hm-accent-gpu"
+              style="font-size: calc(10.5px * var(--hm-font-scale));"
               onclick={() => invoke("open_settings")}
             >
               {messages.openSettings}
@@ -440,8 +463,8 @@
         {:else}
           {#each activeCells as cell (cell.id)}
             <div class="flex items-baseline justify-between gap-1.5 min-w-0" class:col-span-2={cell.span === 2}>
-              <span class="text-zinc-400 truncate text-[11px]">{cell.label}</span>
-              <span class={`font-mono font-bold tabular-nums text-[11px] shrink-0 ${cell.colorClass}`}>
+              <span class="hm-text-label truncate" style="font-size: calc(11px * var(--hm-font-scale));">{cell.label}</span>
+              <span class={`font-mono font-bold tabular-nums shrink-0 ${cell.colorClass}`} style="font-size: calc(11px * var(--hm-font-scale));">
                 {cell.valueText}
               </span>
             </div>
@@ -451,31 +474,31 @@
 
       <!-- Footer -->
       <div class="glass-divider mt-1.5"></div>
-      <div class="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-zinc-300/75 glass-text">
+      <div class="mt-1.5 flex items-center justify-between gap-1 hm-text-label glass-text" style="font-size: calc(10px * var(--hm-font-scale));">
         <span class="truncate">{snap.providerDetail}</span>
         {#if hasPage2}
           <button
             type="button"
             data-no-drag
-            class="shrink-0 rounded-full border border-white/12 bg-white/6 px-1.5 py-0.5 cursor-pointer hover:bg-white/15 whitespace-nowrap"
+            class="shrink-0 rounded-full hm-surface-btn border px-1.5 py-0.5 cursor-pointer whitespace-nowrap"
             title={messages.switchPageTooltip}
             onclick={() => (activePage = activePage === "page1" ? "page2" : "page1")}
           >
             {#if activePage === "page1"}
-              <span class="text-emerald-300">● {messages.p1Short}</span>
+              <span class="hm-accent-gpu">● {messages.p1Short}</span>
               <span class="mx-1 opacity-50">|</span>
               <span class="opacity-60">○ {messages.p2Short}</span>
             {:else}
               <span class="opacity-60">○ {messages.p1Short}</span>
               <span class="mx-1 opacity-50">|</span>
-              <span class="text-emerald-300">● {messages.p2Short}</span>
+              <span class="hm-accent-gpu">● {messages.p2Short}</span>
             {/if}
           </button>
         {/if}
         <button
           type="button"
           data-no-drag
-          class="shrink-0 text-emerald-300/90 cursor-pointer hover:text-emerald-300"
+          class="shrink-0 hm-accent-gpu cursor-pointer"
           onclick={() => invoke("open_settings")}
         >
           {messages.footerSettings}
@@ -492,38 +515,38 @@
 
       {#if showMenu}
         <div class="glass-divider mt-1.5"></div>
-        <div class="mt-1.5 flex items-center justify-between text-[10.5px] text-zinc-300 glass-text">
+        <div class="mt-1.5 flex items-center justify-between hm-text-primary glass-text" style="font-size: calc(10.5px * var(--hm-font-scale));">
           <button
             type="button"
-            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
+            class="px-1.5 py-0.5 rounded hm-surface-btn border cursor-pointer"
             onclick={togglePin}
           >
             {isPinned ? messages.unpin : messages.pin}
           </button>
           <button
             type="button"
-            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
+            class="px-1.5 py-0.5 rounded hm-surface-btn border cursor-pointer"
             onclick={() => setStyle(collapseStyle === "pill" ? "tab" : "pill")}
           >
             {collapseStyle === "pill" ? messages.edgeTab : messages.pill}
           </button>
           <button
             type="button"
-            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
+            class="px-1.5 py-0.5 rounded hm-surface-btn border cursor-pointer"
             onclick={snapTopRight}
           >
             {messages.topRight}
           </button>
           <button
             type="button"
-            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-white/15 cursor-pointer"
+            class="px-1.5 py-0.5 rounded hm-surface-btn border cursor-pointer"
             onclick={() => invoke("open_settings")}
           >
             {messages.footerSettings}
           </button>
           <button
             type="button"
-            class="px-1.5 py-0.5 rounded bg-white/6 border border-white/10 hover:bg-red-500/20 text-red-300 cursor-pointer"
+            class="px-1.5 py-0.5 rounded hm-surface-btn border hover:bg-red-500/20 text-red-300 cursor-pointer"
             onclick={() => invoke("quit_app")}
           >
             {messages.exit}

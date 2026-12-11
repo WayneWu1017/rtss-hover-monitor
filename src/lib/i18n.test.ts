@@ -48,6 +48,27 @@ describe("i18n", () => {
 
     assert.deepEqual(Object.keys(en.groups).sort(), Object.keys(zh.groups).sort());
     assert.deepEqual(Object.keys(en.metrics).sort(), Object.keys(zh.metrics).sort());
+    assert.deepEqual(Object.keys(en.appearance).sort(), Object.keys(zh.appearance).sort());
+    assert.deepEqual(
+      Object.keys(en.appearance.presets).sort(),
+      Object.keys(zh.appearance.presets).sort(),
+    );
+    for (const [k, v] of Object.entries(en.appearance)) {
+      if (typeof v === "string") {
+        assert.ok(v.trim().length > 0, `en.appearance.${k} must be non-empty`);
+      }
+    }
+    for (const [k, v] of Object.entries(zh.appearance)) {
+      if (typeof v === "string") {
+        assert.ok(v.trim().length > 0, `zh-TW.appearance.${k} must be non-empty`);
+      }
+    }
+    for (const [k, v] of Object.entries(en.appearance.presets)) {
+      assert.ok(v.trim().length > 0, `en.appearance.presets.${k} must be non-empty`);
+    }
+    for (const [k, v] of Object.entries(zh.appearance.presets)) {
+      assert.ok(v.trim().length > 0, `zh-TW.appearance.presets.${k} must be non-empty`);
+    }
 
     for (const metricId of STATIC_METRIC_IDS) {
       assert.ok(en.metrics[metricId]?.card?.trim(), `en card missing ${metricId}`);

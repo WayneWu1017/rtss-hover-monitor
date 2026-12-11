@@ -31,9 +31,9 @@ export interface ChecklistEntry {
   defaultSpan: 1 | 2;
 }
 
-const GPU_TEXT = "text-emerald-300";
-const CPU_TEXT = "text-cyan-300";
-const POWER_TEXT = "text-amber-400";
+const GPU_TEXT = "hm-accent-gpu";
+const CPU_TEXT = "hm-accent-cpu";
+const POWER_TEXT = "hm-accent-power";
 
 const STATIC_METRICS: MetricSpec[] = [
   { id: "gpu_temp", group: "gpu", defaultSpan: 1, accent: "gpu" },

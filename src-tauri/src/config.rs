@@ -23,14 +23,59 @@ pub struct LayoutItem {
     pub span: u8,
 }
 
+/// Theme colors and effects persisted alongside the layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ThemeConfig {
+    pub bg_tint: String,
+    pub bg_opacity: f64,
+    pub sheen_intensity: f64,
+    pub grain_intensity: f64,
+    pub border_color: String,
+    pub border_opacity: f64,
+    pub text_primary: String,
+    pub text_label: String,
+    pub text_halo_color: String,
+    pub text_halo_intensity: f64,
+    pub accent_gpu: String,
+    pub accent_cpu: String,
+    pub accent_power: String,
+    pub surface_btn_opacity: f64,
+    pub font_scale: f64,
+}
+
+impl Default for ThemeConfig {
+    fn default() -> Self {
+        Self {
+            bg_tint: "#101520".to_string(),
+            bg_opacity: 0.56,
+            sheen_intensity: 0.20,
+            grain_intensity: 0.045,
+            border_color: "#ffffff".to_string(),
+            border_opacity: 0.25,
+            text_primary: "#f4f4f5".to_string(),
+            text_label: "#a1a1aa".to_string(),
+            text_halo_color: "#000000".to_string(),
+            text_halo_intensity: 0.72,
+            accent_gpu: "#6ee7b7".to_string(),
+            accent_cpu: "#67e8f9".to_string(),
+            accent_power: "#fbbf24".to_string(),
+            surface_btn_opacity: 0.08,
+            font_scale: 1.0,
+        }
+    }
+}
+
 /// Persisted dashboard layout.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutConfig {
     pub version: u32,
     pub locale: Locale,
     pub page1: Vec<LayoutItem>,
     pub page2: Vec<LayoutItem>,
+    #[serde(default)]
+    pub theme: ThemeConfig,
 }
 
 const PAGE1_IDS: [&str; 12] = [
@@ -100,6 +145,7 @@ pub fn default_layout_from_snapshot(snap: &TelemetrySnapshot, locale: Locale) ->
         locale,
         page1,
         page2,
+        theme: ThemeConfig::default(),
     }
 }
 
@@ -114,6 +160,49 @@ fn sanitize_page(page: Vec<LayoutItem>) -> Vec<LayoutItem> {
         .collect()
 }
 
+fn sanitize_hex(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    let hex = trimmed.strip_prefix('#').unwrap_or("");
+    if trimmed.len() == 7
+        && hex.len() == 6
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        trimmed.to_lowercase()
+    } else {
+        fallback.to_string()
+    }
+}
+
+fn clamp_finite(v: f64, min: f64, max: f64, fallback: f64) -> f64 {
+    if !v.is_finite() {
+        fallback
+    } else {
+        v.clamp(min, max)
+    }
+}
+
+/// Normalizes theme colors to lowercase `#rrggbb` and clamps opacities/intensities.
+pub fn sanitize_theme(theme: ThemeConfig) -> ThemeConfig {
+    let defaults = ThemeConfig::default();
+    ThemeConfig {
+        bg_tint: sanitize_hex(&theme.bg_tint, &defaults.bg_tint),
+        bg_opacity: clamp_finite(theme.bg_opacity, 0.05, 0.95, defaults.bg_opacity),
+        sheen_intensity: clamp_finite(theme.sheen_intensity, 0.0, 0.50, defaults.sheen_intensity),
+        grain_intensity: clamp_finite(theme.grain_intensity, 0.0, 0.18, defaults.grain_intensity),
+        border_color: sanitize_hex(&theme.border_color, &defaults.border_color),
+        border_opacity: clamp_finite(theme.border_opacity, 0.0, 0.80, defaults.border_opacity),
+        text_primary: sanitize_hex(&theme.text_primary, &defaults.text_primary),
+        text_label: sanitize_hex(&theme.text_label, &defaults.text_label),
+        text_halo_color: sanitize_hex(&theme.text_halo_color, &defaults.text_halo_color),
+        text_halo_intensity: clamp_finite(theme.text_halo_intensity, 0.0, 1.0, defaults.text_halo_intensity),
+        accent_gpu: sanitize_hex(&theme.accent_gpu, &defaults.accent_gpu),
+        accent_cpu: sanitize_hex(&theme.accent_cpu, &defaults.accent_cpu),
+        accent_power: sanitize_hex(&theme.accent_power, &defaults.accent_power),
+        surface_btn_opacity: clamp_finite(theme.surface_btn_opacity, 0.0, 0.35, defaults.surface_btn_opacity),
+        font_scale: clamp_finite(theme.font_scale, 0.85, 1.35, defaults.font_scale),
+    }
+}
+
 /// Normalizes a config: resets the version, clamps spans to `1..=2`, and
 /// deduplicates items by id within each page (keeping first-seen order).
 pub fn sanitize_config(config: LayoutConfig) -> LayoutConfig {
@@ -122,12 +211,14 @@ pub fn sanitize_config(config: LayoutConfig) -> LayoutConfig {
         locale,
         page1,
         page2,
+        theme,
     } = config;
     LayoutConfig {
         version: 1,
         locale,
         page1: sanitize_page(page1),
         page2: sanitize_page(page2),
+        theme: sanitize_theme(theme),
     }
 }
 
@@ -208,6 +299,7 @@ mod tests {
                 id: "disk:C:".to_string(),
                 span: 2,
             }],
+            theme: ThemeConfig::default(),
         };
 
         save_config(&path, &cfg).expect("save_config should succeed");
@@ -292,6 +384,7 @@ mod tests {
                     span: 1,
                 },
             ],
+            theme: ThemeConfig::default(),
         };
 
         let clean = sanitize_config(dirty);
@@ -315,6 +408,101 @@ mod tests {
                 id: "network".to_string(),
                 span: 2
             }]
+        );
+    }
+
+    #[test]
+    fn test_legacy_config_without_theme_loads_defaults() {
+        let legacy_path = temp_config_path("legacy/layout.json");
+        std::fs::create_dir_all(legacy_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &legacy_path,
+            r#"{
+                "version": 1,
+                "locale": "zh-TW",
+                "page1": [{"id": "gpu_temp", "span": 1}],
+                "page2": [{"id": "network", "span": 2}]
+            }"#,
+        )
+        .unwrap();
+
+        let loaded = load_or_init_config(&legacy_path, &TelemetrySnapshot::default());
+        assert_eq!(loaded.locale, Locale::ZhTw);
+        assert_eq!(loaded.page1.len(), 1);
+        assert_eq!(loaded.page2.len(), 1);
+        assert_eq!(loaded.theme, ThemeConfig::default());
+
+        let partial_path = temp_config_path("partial/layout.json");
+        std::fs::create_dir_all(partial_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &partial_path,
+            r##"{
+                "version": 1,
+                "locale": "en",
+                "page1": [{"id": "gpu_temp", "span": 1}],
+                "page2": [],
+                "theme": { "bgTint": "#abcdef" }
+            }"##,
+        )
+        .unwrap();
+
+        let partial = load_or_init_config(&partial_path, &TelemetrySnapshot::default());
+        assert_eq!(partial.theme.bg_tint, "#abcdef");
+        assert_eq!(partial.theme.bg_opacity, ThemeConfig::default().bg_opacity);
+        assert_eq!(partial.theme.accent_gpu, ThemeConfig::default().accent_gpu);
+        assert_eq!(partial.theme.font_scale, 1.0);
+
+        if let Some(parent) = legacy_path.parent().and_then(|p| p.parent()) {
+            let _ = std::fs::remove_dir_all(parent);
+        }
+        if let Some(parent) = partial_path.parent().and_then(|p| p.parent()) {
+            let _ = std::fs::remove_dir_all(parent);
+        }
+    }
+
+    #[test]
+    fn test_sanitize_theme_normalizes_hex_and_clamps_floats() {
+        let dirty = ThemeConfig {
+            bg_tint: "  #AbC123  ".to_string(),
+            bg_opacity: 2.5,
+            sheen_intensity: -0.4,
+            grain_intensity: f64::NAN,
+            border_color: "invalid".to_string(),
+            border_opacity: 1.5,
+            text_primary: "#F4F4F5".to_string(),
+            text_label: "#12".to_string(),
+            text_halo_color: "#123".to_string(),
+            text_halo_intensity: -1.0,
+            accent_gpu: "#GGGGGG".to_string(),
+            accent_cpu: " #67E8F9 ".to_string(),
+            accent_power: "".to_string(),
+            surface_btn_opacity: 0.9,
+            font_scale: 2.0,
+        };
+
+        let clean = sanitize_theme(dirty);
+        assert_eq!(clean.bg_tint, "#abc123");
+        assert_eq!(clean.bg_opacity, 0.95);
+        assert_eq!(clean.sheen_intensity, 0.0);
+        assert_eq!(clean.grain_intensity, 0.045);
+        assert_eq!(clean.border_color, "#ffffff");
+        assert_eq!(clean.border_opacity, 0.80);
+        assert_eq!(clean.text_primary, "#f4f4f5");
+        assert_eq!(clean.text_label, "#a1a1aa");
+        assert_eq!(clean.text_halo_color, "#000000");
+        assert_eq!(clean.text_halo_intensity, 0.0);
+        assert_eq!(clean.accent_gpu, "#6ee7b7");
+        assert_eq!(clean.accent_cpu, "#67e8f9");
+        assert_eq!(clean.accent_power, "#fbbf24");
+        assert_eq!(clean.surface_btn_opacity, 0.35);
+        assert_eq!(clean.font_scale, 1.35);
+        assert_eq!(
+            sanitize_theme(ThemeConfig {
+                font_scale: 0.1,
+                ..ThemeConfig::default()
+            })
+            .font_scale,
+            0.85
         );
     }
 }

@@ -1,4 +1,5 @@
 import type { Locale } from "../types";
+import type { ThemePresetKey } from "./theme.ts";
 
 export interface MetricLabelPair {
   card: string;
@@ -62,6 +63,41 @@ export interface LocaleMessages {
 
   groups: Record<GroupKey, string>;
   metrics: Record<StaticMetricKey, MetricLabelPair>;
+  appearance: AppearanceMessages;
+}
+
+export interface AppearanceMessages {
+  tabMetrics: string;
+  tabAppearance: string;
+  presetsHeading: string;
+  presets: Record<ThemePresetKey, string>;
+  backgroundHeading: string;
+  bgTint: string;
+  bgOpacity: string;
+  sheenIntensity: string;
+  grainIntensity: string;
+  borderColor: string;
+  borderOpacity: string;
+  surfaceBtnOpacity: string;
+  textHeading: string;
+  textPrimary: string;
+  textLabel: string;
+  textHaloColor: string;
+  textHaloIntensity: string;
+  fontScale: string;
+  accentsHeading: string;
+  accentGpu: string;
+  accentCpu: string;
+  accentPower: string;
+  previewHeading: string;
+  resetStyle: string;
+  collapsedPreviewLabel: string;
+  expandedPreviewLabel: string;
+  backdropDarkGame: string;
+  backdropVivid: string;
+  backdropBrightDesktop: string;
+  backdropEditor: string;
+  liveSyncNote: string;
 }
 
 export const SUPPORTED_LOCALES: ReadonlyArray<{
@@ -131,6 +167,45 @@ const EN_MESSAGES: LocaleMessages = {
     network: { card: "Network", settings: "Network" },
     uptime: { card: "Uptime", settings: "Uptime" },
   },
+
+  appearance: {
+    tabMetrics: "Metrics & Layout",
+    tabAppearance: "Appearance",
+    presetsHeading: "Quick Presets",
+    presets: {
+      defaultSlate: "Default Slate",
+      lightFrosted: "Light Frosted",
+      cyberViolet: "Cyber Violet",
+      stealthDark: "Stealth Dark",
+    },
+    backgroundHeading: "Background & Glass",
+    bgTint: "Glass Tint",
+    bgOpacity: "Background Opacity",
+    sheenIntensity: "Sheen Intensity",
+    grainIntensity: "Grain Intensity",
+    borderColor: "Border Color",
+    borderOpacity: "Border Opacity",
+    surfaceBtnOpacity: "Button Surface",
+    textHeading: "Text & Halo",
+    textPrimary: "Primary Text",
+    textLabel: "Label Text",
+    textHaloColor: "Halo Color (Dark/Light)",
+    textHaloIntensity: "Halo Intensity",
+    fontScale: "Font Scale",
+    accentsHeading: "Component Accents",
+    accentGpu: "GPU Color",
+    accentCpu: "CPU Color",
+    accentPower: "Power / FPS Color",
+    previewHeading: "Live Preview",
+    resetStyle: "Reset Style",
+    collapsedPreviewLabel: "Collapsed: Pill + Edge Tab",
+    expandedPreviewLabel: "Expanded Panel",
+    backdropDarkGame: "Dark Game",
+    backdropVivid: "Vivid",
+    backdropBrightDesktop: "Light",
+    backdropEditor: "Dark",
+    liveSyncNote: "Changes sync live to the overlay; Settings stays dark for legibility.",
+  },
 };
 
 const ZH_TW_MESSAGES: LocaleMessages = {
@@ -190,6 +265,45 @@ const ZH_TW_MESSAGES: LocaleMessages = {
     ram: { card: "RAM", settings: "系統 RAM" },
     network: { card: "網路", settings: "網路上下傳" },
     uptime: { card: "運行時間", settings: "運行時間" },
+  },
+
+  appearance: {
+    tabMetrics: "指標與版面",
+    tabAppearance: "外觀樣式",
+    presetsHeading: "快速預設風格",
+    presets: {
+      defaultSlate: "預設深岩藍",
+      lightFrosted: "極簡冰霜白",
+      cyberViolet: "霓虹紫紅",
+      stealthDark: "高對比暗黑",
+    },
+    backgroundHeading: "背景與玻璃效果",
+    bgTint: "玻璃底色",
+    bgOpacity: "背景不透明度",
+    sheenIntensity: "表面高光反光",
+    grainIntensity: "磨砂顆粒感",
+    borderColor: "邊框顏色",
+    borderOpacity: "邊框亮度",
+    surfaceBtnOpacity: "按鈕底色透明",
+    textHeading: "文字與外暈（Halo）",
+    textPrimary: "主要文字色",
+    textLabel: "標籤次要字色",
+    textHaloColor: "外暈顏色 (深/淺)",
+    textHaloIntensity: "外暈強度",
+    fontScale: "字體大小",
+    accentsHeading: "元件強調色",
+    accentGpu: "GPU 指標色",
+    accentCpu: "CPU 指標色",
+    accentPower: "功耗 / FPS 色",
+    previewHeading: "即時外觀預覽",
+    resetStyle: "重設樣式",
+    collapsedPreviewLabel: "收合預覽：Pill + Edge Tab",
+    expandedPreviewLabel: "展開預覽：Expanded Panel",
+    backdropDarkGame: "深色遊戲",
+    backdropVivid: "高飽和",
+    backdropBrightDesktop: "淺色桌面",
+    backdropEditor: "純暗色",
+    liveSyncNote: "調整即時同步主懸浮視窗；設定視窗固定深色維持可讀。",
   },
 };
 
