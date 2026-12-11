@@ -20,10 +20,10 @@
   const dashOffset = $derived(CIRC * (1 - clampedPct / 100));
   const stroke = $derived(ringStrokeColor(pct, tempC, accent));
   const track = $derived(
-    accent === "cpu" ? "rgba(103, 232, 249, 0.2)" : "rgba(110, 231, 183, 0.2)"
+    `color-mix(in srgb, var(--hm-accent-${accent}) 22%, transparent)`
   );
   const tempColor = $derived(
-    tempClass(tempC, accent === "cpu" ? "text-cyan-300" : "text-emerald-300")
+    tempClass(tempC, accent === "cpu" ? "hm-accent-cpu" : "hm-accent-gpu")
   );
 </script>
 
