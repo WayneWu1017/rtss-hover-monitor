@@ -16,8 +16,13 @@ declare module "node:assert/strict" {
     deepEqual(actual: unknown, expected: unknown, message?: string): void;
     deepStrictEqual(actual: unknown, expected: unknown, message?: string): void;
     match(value: string, regexp: RegExp, message?: string): void;
+    doesNotMatch(value: string, regexp: RegExp, message?: string): void;
     fail(message?: string): never;
   }
   const assert: AssertStrict;
   export default assert;
+}
+
+declare module "node:fs" {
+  export function readFileSync(path: string | URL, encoding: "utf8"): string;
 }

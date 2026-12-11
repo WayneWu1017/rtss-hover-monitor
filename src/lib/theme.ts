@@ -35,7 +35,11 @@ export const THEME_PRESETS: ReadonlyArray<ThemePreset> = [
       bgTint: "#e2e8f0",
       bgOpacity: 0.34,
       textPrimary: "#0f172a",
+      textLabel: "#475569",
       textHaloColor: "#ffffff",
+      accentGpu: "#059669",
+      accentCpu: "#0284c7",
+      accentPower: "#d97706",
     },
   },
   {
@@ -162,5 +166,53 @@ export function resetThemeConfig(config: LayoutConfig): LayoutConfig {
     page1: config.page1,
     page2: config.page2,
     theme: { ...DEFAULT_THEME },
+  };
+}
+
+export interface DebouncedSaver<T> {
+  schedule(value: T): void;
+  flush(): Promise<void>;
+  cancel(): void;
+  isPending(): boolean;
+}
+
+export function createDebouncedSaver<T>(
+  saveFn: (value: T) => void | Promise<unknown>,
+  delayMs: number,
+): DebouncedSaver<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let pendingValue: T | null = null;
+  let hasPending = false;
+
+  function cancel() {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    pendingValue = null;
+    hasPending = false;
+  }
+
+  async function flush() {
+    if (!hasPending) return;
+    const val = pendingValue as T;
+    cancel();
+    await saveFn(val);
+  }
+
+  function schedule(value: T) {
+    if (timer !== null) clearTimeout(timer);
+    pendingValue = value;
+    hasPending = true;
+    timer = setTimeout(() => {
+      void flush();
+    }, delayMs);
+  }
+
+  return {
+    schedule,
+    flush,
+    cancel,
+    isPending: () => hasPending,
   };
 }

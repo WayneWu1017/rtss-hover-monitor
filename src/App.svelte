@@ -409,7 +409,7 @@
       {/if}
     </div>
 
-    <div class="layer-panel px-3 py-2.5" bind:this={panelMeasureEl}>
+    <div class="layer-panel px-3 py-2.5 glass-text" bind:this={panelMeasureEl}>
       <!-- Header -->
       <div class="flex items-center justify-between gap-1 text-[11.5px] leading-tight glass-text">
         <span class="text-[10px] font-bold tracking-wider hm-text-label">

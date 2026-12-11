@@ -17,6 +17,7 @@
   import {
     DEFAULT_THEME,
     THEME_PRESETS,
+    createDebouncedSaver,
     matchingPresetId,
     resetThemeConfig,
     themeToCssVars,
@@ -73,7 +74,10 @@
   let overIndex = $state<number | null>(null);
   let dragStart: { index: number; startX: number; startY: number } | null = null;
 
-  let themeSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  const themeSaver = createDebouncedSaver<LayoutConfig>(
+    (config) => invoke<LayoutConfig>("save_layout_config", { config }),
+    80,
+  );
   let unlistenTelemetry: UnlistenFn | null = null;
   let unlistenLayout: UnlistenFn | null = null;
 
@@ -109,15 +113,8 @@
     })).filter((g) => g.entries.length > 0),
   );
 
-  function cancelThemeSave() {
-    if (themeSaveTimer !== null) {
-      clearTimeout(themeSaveTimer);
-      themeSaveTimer = null;
-    }
-  }
-
   function persistConfig(next: LayoutConfig) {
-    cancelThemeSave();
+    themeSaver.cancel();
     layoutConfig = next;
     void invoke<LayoutConfig>("save_layout_config", { config: next });
   }
@@ -128,11 +125,16 @@
       persistConfig(layoutConfig);
       return;
     }
-    cancelThemeSave();
-    themeSaveTimer = setTimeout(() => {
-      themeSaveTimer = null;
-      void invoke<LayoutConfig>("save_layout_config", { config: layoutConfig });
-    }, 80);
+    themeSaver.schedule(layoutConfig);
+  }
+
+  function flushThemeSave() {
+    return themeSaver.flush();
+  }
+
+  async function closeSettings() {
+    await flushThemeSave();
+    await win.close();
   }
 
   function applyPreset(presetTheme: ThemeConfig) {
@@ -171,7 +173,7 @@
   }
 
   async function resetDefault() {
-    cancelThemeSave();
+    themeSaver.cancel();
     layoutConfig = await invoke<LayoutConfig>("reset_layout_config");
   }
 
@@ -222,10 +224,9 @@
     });
 
     unlistenLayout = await listen<LayoutConfig>("layout-config-changed", (event) => {
-      layoutConfig =
-        themeSaveTimer !== null
-          ? { ...event.payload, theme: layoutConfig.theme }
-          : event.payload;
+      layoutConfig = themeSaver.isPending()
+        ? { ...event.payload, theme: layoutConfig.theme }
+        : event.payload;
     });
   });
 
@@ -280,7 +281,7 @@
   );
 
   onDestroy(() => {
-    cancelThemeSave();
+    void flushThemeSave();
     unlistenTelemetry?.();
     unlistenLayout?.();
   });
@@ -351,7 +352,7 @@
     <button
       type="button"
       class="shrink-0 whitespace-nowrap bg-emerald-300/10 border border-emerald-300 rounded-[7px] px-[10px] py-[5px] text-[10.5px] font-medium text-emerald-300 cursor-pointer"
-      onclick={() => win.close()}
+      onclick={closeSettings}
     >
       {messages.done}
     </button>
@@ -523,15 +524,16 @@
 
         <!-- Simulated backdrop stage -->
         <div
-          class="flex-1 min-h-0 settings-scroll rounded-[12px] border border-white/18 p-[10px] flex flex-col items-end justify-center gap-[6px]"
+          class="flex-1 min-h-0 settings-scroll rounded-[12px] border border-white/18 p-[10px] flex flex-col justify-start"
           style="background: {BACKDROPS[previewBackdrop]};"
         >
+          <div class="my-auto flex flex-col items-end gap-[6px] w-full">
           <div class="text-[9.5px] font-medium text-white/90 bg-black/45 px-[6px] py-[1px] rounded shrink-0">{messages.appearance.collapsedPreviewLabel}</div>
 
           <div class="flex items-center gap-[10px] shrink-0">
             <!-- Collapsed Pill -->
             <div
-              class="glass-surface rounded-full h-[34px] flex items-center gap-[7px] px-[10px] whitespace-nowrap"
+              class="glass-surface glass-text rounded-full h-[34px] flex items-center gap-[7px] px-[10px] whitespace-nowrap"
               style={themeToCssVars(layoutConfig.theme)}
             >
               <div class="glass-grain"></div>
@@ -540,10 +542,10 @@
                 class="relative w-[7px] h-[7px] rounded-full shrink-0"
                 style="background-color: var(--hm-accent-gpu); color: var(--hm-accent-gpu); box-shadow: 0 0 8px currentColor;"
               ></span>
-              <span class="relative hm-text-primary glass-text text-[11px] font-bold tabular-nums">{previewPower}</span>
+              <span class="relative hm-text-primary text-[11px] font-bold tabular-nums">{previewPower}</span>
               <div class="relative"><TempRing pct={snap.cpuUsagePct} tempC={snap.cpuTempC} accent="cpu" size={24} /></div>
               <div class="relative"><TempRing pct={snap.gpuUsagePct} tempC={snap.gpuTempC} accent="gpu" size={24} /></div>
-              <span class="relative hm-text-primary glass-text text-[11px] font-medium tabular-nums">{previewRam}</span>
+              <span class="relative hm-text-primary text-[11px] font-medium tabular-nums">{previewRam}</span>
             </div>
 
             <!-- Edge Tab -->
@@ -596,6 +598,7 @@
                 <span class="hm-surface-btn hm-accent-gpu border rounded-full px-[7px] py-[2px] whitespace-nowrap">{messages.footerSettings}</span>
               </div>
             </div>
+          </div>
           </div>
         </div>
 

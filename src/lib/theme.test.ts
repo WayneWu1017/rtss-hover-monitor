@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { LayoutConfig } from "../types.ts";
 import {
   DEFAULT_THEME,
@@ -74,5 +75,60 @@ describe("theme", () => {
     assert.deepEqual(reset.page2, [{ id: "network", span: 1 }]);
     assert.deepEqual(reset.theme, DEFAULT_THEME);
     assert.deepEqual(custom.theme, cyber.theme);
+  });
+
+  it("test_light_frosted_preset_uses_dark_accessible_label_and_accents", () => {
+    const light = THEME_PRESETS.find((p) => p.labelKey === "lightFrosted")!;
+    assert.equal(light.theme.textPrimary, "#0f172a");
+    assert.equal(light.theme.textLabel, "#475569");
+    assert.equal(light.theme.accentGpu, "#059669");
+    assert.equal(light.theme.accentCpu, "#0284c7");
+    assert.equal(light.theme.accentPower, "#d97706");
+  });
+
+  it("test_create_debounced_saver_flushes_pending_save_before_close", async () => {
+    const { createDebouncedSaver } = await import("./theme.ts");
+    let saved: number[] = [];
+    const saver = createDebouncedSaver<number>((v) => {
+      saved.push(v);
+    }, 60);
+
+    saver.schedule(1);
+    saver.schedule(2);
+    assert.deepEqual(saved, []);
+    await saver.flush();
+    assert.deepEqual(saved, [2]);
+
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepEqual(saved, [2]);
+  });
+
+  it("test_overlay_and_preview_apply_glass_text_and_safe_scroll_alignment", () => {
+    const appSvelte = readFileSync(new URL("../App.svelte", import.meta.url), "utf8");
+    const settingsSvelte = readFileSync(new URL("../SettingsApp.svelte", import.meta.url), "utf8");
+
+    assert.match(
+      appSvelte,
+      /class="[^"]*layer-panel[^"]*glass-text|class="[^"]*metric-grid-2col[^"]*glass-text/,
+      "App.svelte metric grid or layer-panel must apply glass-text halo",
+    );
+
+    assert.match(
+      settingsSvelte,
+      /<!-- Collapsed Pill -->[\s\S]*?<div[^>]*glass-surface[^>]*glass-text/,
+      "SettingsApp.svelte Collapsed Pill container must apply glass-text across TempRing too",
+    );
+
+    assert.doesNotMatch(
+      settingsSvelte,
+      /settings-scroll[^"]*justify-center|justify-center[^"]*settings-scroll/,
+      "Scrollable preview stage must not use justify-center which clips top overflow",
+    );
+
+    assert.match(
+      settingsSvelte,
+      /closeSettings|flushThemeSave/,
+      "SettingsApp.svelte must flush pending theme save before closing",
+    );
   });
 });
