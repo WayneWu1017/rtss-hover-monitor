@@ -78,22 +78,33 @@
   const hasPage2 = $derived(page2Cells.length > 0);
   const activeCells = $derived(activePage === "page2" && hasPage2 ? page2Cells : page1Cells);
 
+  const fontScale = $derived(layoutConfig.theme?.fontScale ?? 1);
+  const expandedWidth = $derived(
+    Math.min(340, Math.round(EXPANDED_WIDTH * Math.max(1, 1 + (fontScale - 1) * 0.55)))
+  );
+  const pillHeight = $derived(
+    Math.max(PILL_HEIGHT, Math.round(PILL_HEIGHT * Math.max(1, 1 + (fontScale - 1) * 0.45)))
+  );
+  const ringSize = $derived(Math.round(24 * Math.max(0.95, Math.min(1.2, fontScale))));
+
   const collapsedWidth = $derived(
     collapseStyle === "pill" ? Math.max(pillWidth, 40) : TAB_SIZE.width
   );
   const collapsedHeight = $derived(
-    collapseStyle === "pill" ? PILL_HEIGHT : TAB_SIZE.height
+    collapseStyle === "pill" ? pillHeight : TAB_SIZE.height
   );
 
-  let shellWidth = $derived(isExpanded ? EXPANDED_WIDTH : collapsedWidth);
+  let shellWidth = $derived(isExpanded ? expandedWidth : collapsedWidth);
   let shellHeight = $derived(isExpanded ? panelHeight : collapsedHeight);
-  let shellRadius = $derived(isExpanded ? 16 : collapseStyle === "pill" ? 17 : 8);
-  let shellCssVars = $derived(themeToCssVars(layoutConfig.theme, { isExpanded }));
+  let shellRadius = $derived(isExpanded ? 16 : collapseStyle === "pill" ? Math.round(pillHeight / 2) : 8);
+  let shellCssVars = $derived(
+    `${themeToCssVars(layoutConfig.theme, { isExpanded })}; --hm-panel-width: ${expandedWidth}px`
+  );
 
   function measurePill() {
     if (!pillMeasureEl) return;
     const measured = Math.ceil(pillMeasureEl.getBoundingClientRect().width) + 20;
-    pillWidth = Math.max(150, Math.min(260, measured));
+    pillWidth = Math.max(150, Math.min(310, measured));
   }
 
   function measurePanel() {
@@ -109,7 +120,7 @@
       isExpanded,
       collapsedWidth,
       collapsedHeight,
-      expandedWidth: EXPANDED_WIDTH,
+      expandedWidth,
       expandedHeight: panelHeight,
     });
     if (!fixedCanvas) {
@@ -272,6 +283,7 @@
     void showMenu;
     void activePage;
     void layoutConfig.locale;
+    void layoutConfig.theme.fontScale;
     void pillPower;
     void pillRam;
     void tick().then(() => {
@@ -288,6 +300,7 @@
     void isExpanded;
     void collapsedWidth;
     void collapsedHeight;
+    void expandedWidth;
     void panelHeight;
     void syncShellSize();
   });
@@ -356,12 +369,13 @@
   bind:this={pillMeasureEl}
   aria-hidden="true"
   class="fixed -top-96 left-0 pointer-events-none inline-flex items-center gap-1.5 whitespace-nowrap"
+  style="--hm-font-scale: {fontScale};"
 >
   <span class="w-[7px] h-[7px] shrink-0"></span>
-  <span class="text-[11px] font-bold tabular-nums">{pillPower}</span>
-  <span class="w-6 h-6 shrink-0"></span>
-  <span class="w-6 h-6 shrink-0"></span>
-  <span class="text-[11px] font-medium tabular-nums">{pillRam}</span>
+  <span class="font-bold tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillPower}</span>
+  <span class="shrink-0" style="width: {ringSize}px; height: {ringSize}px;"></span>
+  <span class="shrink-0" style="width: {ringSize}px; height: {ringSize}px;"></span>
+  <span class="font-medium tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillRam}</span>
 </div>
 
 <!-- Fixed transparent overlay canvas; glass-shell stays pinned top-right -->
@@ -394,10 +408,10 @@
             class={`w-[7px] h-[7px] rounded-full shrink-0 ${dotColor}`}
             style={dotStyle}
           ></span>
-          <span class="text-[11px] font-bold tabular-nums">{pillPower}</span>
-          <TempRing pct={snap.cpuUsagePct} tempC={snap.cpuTempC} accent="cpu" size={24} />
-          <TempRing pct={snap.gpuUsagePct} tempC={snap.gpuTempC} accent="gpu" size={24} />
-          <span class="text-[11px] font-medium tabular-nums">{pillRam}</span>
+          <span class="font-bold tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillPower}</span>
+          <TempRing pct={snap.cpuUsagePct} tempC={snap.cpuTempC} accent="cpu" size={ringSize} />
+          <TempRing pct={snap.gpuUsagePct} tempC={snap.gpuTempC} accent="gpu" size={ringSize} />
+          <span class="font-medium tabular-nums" style="font-size: calc(11px * var(--hm-font-scale));">{pillRam}</span>
         </div>
       {:else}
         <div class="flex items-center justify-center">
@@ -411,8 +425,8 @@
 
     <div class="layer-panel px-3 py-2.5 glass-text" bind:this={panelMeasureEl}>
       <!-- Header -->
-      <div class="flex items-center justify-between gap-1 text-[11.5px] leading-tight glass-text">
-        <span class="text-[10px] font-bold tracking-wider hm-text-label">
+      <div class="flex items-center justify-between gap-1 leading-tight glass-text" style="font-size: calc(11.5px * var(--hm-font-scale));">
+        <span class="font-bold tracking-wider hm-text-label" style="font-size: calc(10px * var(--hm-font-scale));">
           {messages.monitorHeader}
         </span>
         <button
@@ -436,10 +450,11 @@
       >
         {#if activeCells.length === 0 && activePage === "page1"}
           <div class="col-span-2 flex flex-col items-center gap-1.5 py-3 text-center">
-            <span class="text-[11px] hm-text-label">{messages.noMetricsPrompt}</span>
+            <span class="hm-text-label" style="font-size: calc(11px * var(--hm-font-scale));">{messages.noMetricsPrompt}</span>
             <button
               type="button"
-              class="px-2 py-0.5 rounded hm-surface-btn border cursor-pointer text-[10.5px] hm-accent-gpu"
+              class="px-2 py-0.5 rounded hm-surface-btn border cursor-pointer hm-accent-gpu"
+              style="font-size: calc(10.5px * var(--hm-font-scale));"
               onclick={() => invoke("open_settings")}
             >
               {messages.openSettings}
@@ -448,8 +463,8 @@
         {:else}
           {#each activeCells as cell (cell.id)}
             <div class="flex items-baseline justify-between gap-1.5 min-w-0" class:col-span-2={cell.span === 2}>
-              <span class="hm-text-label truncate text-[11px]">{cell.label}</span>
-              <span class={`font-mono font-bold tabular-nums text-[11px] shrink-0 ${cell.colorClass}`}>
+              <span class="hm-text-label truncate" style="font-size: calc(11px * var(--hm-font-scale));">{cell.label}</span>
+              <span class={`font-mono font-bold tabular-nums shrink-0 ${cell.colorClass}`} style="font-size: calc(11px * var(--hm-font-scale));">
                 {cell.valueText}
               </span>
             </div>
@@ -459,7 +474,7 @@
 
       <!-- Footer -->
       <div class="glass-divider mt-1.5"></div>
-      <div class="mt-1.5 flex items-center justify-between gap-1 text-[10px] hm-text-label glass-text">
+      <div class="mt-1.5 flex items-center justify-between gap-1 hm-text-label glass-text" style="font-size: calc(10px * var(--hm-font-scale));">
         <span class="truncate">{snap.providerDetail}</span>
         {#if hasPage2}
           <button
@@ -500,7 +515,7 @@
 
       {#if showMenu}
         <div class="glass-divider mt-1.5"></div>
-        <div class="mt-1.5 flex items-center justify-between text-[10.5px] hm-text-primary glass-text">
+        <div class="mt-1.5 flex items-center justify-between hm-text-primary glass-text" style="font-size: calc(10.5px * var(--hm-font-scale));">
           <button
             type="button"
             class="px-1.5 py-0.5 rounded hm-surface-btn border cursor-pointer"

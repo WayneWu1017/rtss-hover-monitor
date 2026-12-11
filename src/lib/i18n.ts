@@ -84,6 +84,7 @@ export interface AppearanceMessages {
   textLabel: string;
   textHaloColor: string;
   textHaloIntensity: string;
+  fontScale: string;
   accentsHeading: string;
   accentGpu: string;
   accentCpu: string;
@@ -190,6 +191,7 @@ const EN_MESSAGES: LocaleMessages = {
     textLabel: "Label Text",
     textHaloColor: "Halo Color (Dark/Light)",
     textHaloIntensity: "Halo Intensity",
+    fontScale: "Font Scale",
     accentsHeading: "Component Accents",
     accentGpu: "GPU Color",
     accentCpu: "CPU Color",
@@ -288,6 +290,7 @@ const ZH_TW_MESSAGES: LocaleMessages = {
     textLabel: "標籤次要字色",
     textHaloColor: "外暈顏色 (深/淺)",
     textHaloIntensity: "外暈強度",
+    fontScale: "字體大小",
     accentsHeading: "元件強調色",
     accentGpu: "GPU 指標色",
     accentCpu: "CPU 指標色",

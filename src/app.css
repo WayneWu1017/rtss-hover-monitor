@@ -32,6 +32,8 @@ body,
   --hm-accent-cpu: #67e8f9;
   --hm-accent-power: #fbbf24;
   --hm-btn-alpha: 0.08;
+  --hm-font-scale: 1;
+  --hm-panel-width: 296px;
 }
 
 @layer components {
@@ -187,7 +189,7 @@ body,
 
 .layer-panel {
   position: absolute;
-  width: 296px;
+  width: var(--hm-panel-width, 296px);
   opacity: 0;
   filter: blur(3px);
   pointer-events: none;

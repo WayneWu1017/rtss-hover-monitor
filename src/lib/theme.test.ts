@@ -28,6 +28,7 @@ describe("theme", () => {
       grainIntensity: Number.NaN,
       textHaloColor: "nope",
       accentGpu: " #6EE7B7 ",
+      fontScale: 2.5,
     });
     assert.equal(clean.bgOpacity, 0.95);
     assert.equal(clean.sheenIntensity, 0);
@@ -35,6 +36,8 @@ describe("theme", () => {
     assert.equal(clean.textHaloColor, "#000000");
     assert.equal(clean.accentGpu, "#6ee7b7");
     assert.equal(clean.bgTint, DEFAULT_THEME.bgTint);
+    assert.equal(clean.fontScale, 1.35);
+    assert.equal(sanitizeTheme({ fontScale: 0.4 }).fontScale, 0.85);
   });
 
   it("test_theme_to_css_vars_collapsed_vs_expanded", () => {
@@ -45,6 +48,7 @@ describe("theme", () => {
     assert.ok(collapsed.includes("--hm-accent-gpu: #6ee7b7"));
     assert.ok(collapsed.includes("--hm-accent-cpu: #67e8f9"));
     assert.ok(collapsed.includes("--hm-accent-power: #fbbf24"));
+    assert.ok(collapsed.includes("--hm-font-scale: 1"));
 
     const expanded = themeToCssVars(DEFAULT_THEME, { isExpanded: true });
     assert.ok(expanded.includes("--hm-bg-mid-alpha: 0.6"));

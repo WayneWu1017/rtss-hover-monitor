@@ -41,6 +41,7 @@ pub struct ThemeConfig {
     pub accent_cpu: String,
     pub accent_power: String,
     pub surface_btn_opacity: f64,
+    pub font_scale: f64,
 }
 
 impl Default for ThemeConfig {
@@ -60,6 +61,7 @@ impl Default for ThemeConfig {
             accent_cpu: "#67e8f9".to_string(),
             accent_power: "#fbbf24".to_string(),
             surface_btn_opacity: 0.08,
+            font_scale: 1.0,
         }
     }
 }
@@ -197,6 +199,7 @@ pub fn sanitize_theme(theme: ThemeConfig) -> ThemeConfig {
         accent_cpu: sanitize_hex(&theme.accent_cpu, &defaults.accent_cpu),
         accent_power: sanitize_hex(&theme.accent_power, &defaults.accent_power),
         surface_btn_opacity: clamp_finite(theme.surface_btn_opacity, 0.0, 0.35, defaults.surface_btn_opacity),
+        font_scale: clamp_finite(theme.font_scale, 0.85, 1.35, defaults.font_scale),
     }
 }
 
@@ -447,6 +450,7 @@ mod tests {
         assert_eq!(partial.theme.bg_tint, "#abcdef");
         assert_eq!(partial.theme.bg_opacity, ThemeConfig::default().bg_opacity);
         assert_eq!(partial.theme.accent_gpu, ThemeConfig::default().accent_gpu);
+        assert_eq!(partial.theme.font_scale, 1.0);
 
         if let Some(parent) = legacy_path.parent().and_then(|p| p.parent()) {
             let _ = std::fs::remove_dir_all(parent);
@@ -473,6 +477,7 @@ mod tests {
             accent_cpu: " #67E8F9 ".to_string(),
             accent_power: "".to_string(),
             surface_btn_opacity: 0.9,
+            font_scale: 2.0,
         };
 
         let clean = sanitize_theme(dirty);
@@ -490,5 +495,14 @@ mod tests {
         assert_eq!(clean.accent_cpu, "#67e8f9");
         assert_eq!(clean.accent_power, "#fbbf24");
         assert_eq!(clean.surface_btn_opacity, 0.35);
+        assert_eq!(clean.font_scale, 1.35);
+        assert_eq!(
+            sanitize_theme(ThemeConfig {
+                font_scale: 0.1,
+                ..ThemeConfig::default()
+            })
+            .font_scale,
+            0.85
+        );
     }
 }

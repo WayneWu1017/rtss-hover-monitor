@@ -15,6 +15,7 @@ export const DEFAULT_THEME: ThemeConfig = {
   accentCpu: "#67e8f9",
   accentPower: "#fbbf24",
   surfaceBtnOpacity: 0.08,
+  fontScale: 1,
 };
 
 export type ThemePresetKey = "defaultSlate" | "lightFrosted" | "cyberViolet" | "stealthDark";
@@ -112,6 +113,7 @@ export function sanitizeTheme(raw?: Partial<ThemeConfig> | null): ThemeConfig {
     accentCpu: sanitizeHex(source.accentCpu, DEFAULT_THEME.accentCpu),
     accentPower: sanitizeHex(source.accentPower, DEFAULT_THEME.accentPower),
     surfaceBtnOpacity: sanitizeNumber(source.surfaceBtnOpacity, DEFAULT_THEME.surfaceBtnOpacity, 0, 0.35),
+    fontScale: sanitizeNumber(source.fontScale, DEFAULT_THEME.fontScale, 0.85, 1.35),
   };
 }
 
@@ -147,6 +149,7 @@ export function themeToCssVars(theme: ThemeConfig, options?: { isExpanded?: bool
     `--hm-accent-cpu: ${t.accentCpu}`,
     `--hm-accent-power: ${t.accentPower}`,
     `--hm-btn-alpha: ${round4(t.surfaceBtnOpacity)}`,
+    `--hm-font-scale: ${round4(t.fontScale)}`,
   ].join("; ");
 }
 

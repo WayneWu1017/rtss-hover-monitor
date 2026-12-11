@@ -73,6 +73,7 @@ export interface ThemeConfig {
   accentCpu: string;
   accentPower: string;
   surfaceBtnOpacity: number;
+  fontScale: number;
 }
 
 export interface LayoutConfig {

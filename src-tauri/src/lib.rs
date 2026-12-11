@@ -139,7 +139,7 @@ fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         WebviewUrl::App("index.html?window=settings".into()),
     )
     .title("Hover Monitor Settings")
-    .inner_size(644.0, 476.0)
+    .inner_size(740.0, 560.0)
     .decorations(false)
     .transparent(true)
     .shadow(false)
