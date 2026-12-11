@@ -58,11 +58,29 @@ export interface LayoutItem {
   span: 1 | 2;
 }
 
+export interface ThemeConfig {
+  bgTint: string;
+  bgOpacity: number;
+  sheenIntensity: number;
+  grainIntensity: number;
+  borderColor: string;
+  borderOpacity: number;
+  textPrimary: string;
+  textLabel: string;
+  textHaloColor: string;
+  textHaloIntensity: number;
+  accentGpu: string;
+  accentCpu: string;
+  accentPower: string;
+  surfaceBtnOpacity: number;
+}
+
 export interface LayoutConfig {
   version: 1;
   locale: Locale;
   page1: LayoutItem[];
   page2: LayoutItem[];
+  theme: ThemeConfig;
 }
 
 export type CollapseStyle = "pill" | "tab";
