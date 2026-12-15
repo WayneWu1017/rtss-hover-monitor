@@ -78,6 +78,18 @@ describe("i18n", () => {
     }
   });
 
+  it("test_writes_keys_match_between_locales_and_are_non_empty", () => {
+    const en = getMessages("en").writes;
+    const zh = getMessages("zh-TW").writes;
+    assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
+    for (const [k, v] of Object.entries(en)) {
+      assert.ok(v.trim().length > 0, `en.writes.${k} must be non-empty`);
+    }
+    for (const [k, v] of Object.entries(zh)) {
+      assert.ok(v.trim().length > 0, `zh-TW.writes.${k} must be non-empty`);
+    }
+  });
+
   it("test_get_messages_falls_back_to_en", () => {
     assert.deepEqual(getMessages("fr"), getMessages("en"));
   });

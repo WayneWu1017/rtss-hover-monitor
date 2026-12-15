@@ -51,7 +51,7 @@ export interface TelemetrySnapshot {
 
 export type Locale = "en" | "zh-TW";
 
-export type PageId = "page1" | "page2";
+export type PageId = "page1" | "page2" | "writes";
 
 export interface LayoutItem {
   id: string;
@@ -92,4 +92,54 @@ export type VerticalAnchor = "top" | "bottom";
 export interface AnchorCorner {
   horizontal: HorizontalAnchor;
   vertical: VerticalAnchor;
+}
+
+// AI write monitor; field names mirror the Rust structs' camelCase serde output.
+export interface WriteRule {
+  id: string;
+  label: string;
+  enabled: boolean;
+  processName: string;
+  pathContains: string;
+}
+
+export interface WriteMonitorSettings {
+  enabled: boolean;
+  thresholdGb: number;
+  rules: WriteRule[];
+}
+
+export interface WriteToolRow {
+  ruleId: string;
+  label: string;
+  own1h: number;
+  child1h: number;
+  ownToday: number;
+  childToday: number;
+  ownOver: boolean;
+  childOver: boolean;
+  ownExceededToday: boolean;
+  childExceededToday: boolean;
+  running: boolean;
+}
+
+export interface WriteMonitorView {
+  supported: boolean;
+  enabled: boolean;
+  thresholdGb: number;
+  /** Local "YYYY-MM-DD" of today, or "" when the monitor is off or not yet ticked. */
+  today: string;
+  rows: WriteToolRow[];
+  unreadableCount: number;
+  anyOwnOver: boolean;
+}
+
+export interface WriteDayRecord {
+  date: string;
+  ruleId: string;
+  label: string;
+  ownBytes: number;
+  childBytes: number;
+  ownExceeded: boolean;
+  childExceeded: boolean;
 }
