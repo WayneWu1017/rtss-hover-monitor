@@ -1,6 +1,7 @@
 pub mod anchor;
 pub mod config;
 mod telemetry;
+pub mod write_monitor;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
