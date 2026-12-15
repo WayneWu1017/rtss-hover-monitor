@@ -64,6 +64,34 @@ export interface LocaleMessages {
   groups: Record<GroupKey, string>;
   metrics: Record<StaticMetricKey, MetricLabelPair>;
   appearance: AppearanceMessages;
+  writes: WriteMonitorMessages;
+}
+
+export interface WriteMonitorMessages {
+  tab: string;
+  pageTitle: string;
+  pageShort: string;
+  own1h: string;
+  child1h: string;
+  today: string;
+  empty: string;
+  /** "{n}" is replaced with the unreadable process count. */
+  unreadable: string;
+  enable: string;
+  threshold: string;
+  rulesHeading: string;
+  ruleName: string;
+  ruleProcess: string;
+  rulePath: string;
+  addRule: string;
+  removeRule: string;
+  restoreRules: string;
+  testNotification: string;
+  note: string;
+  historyHeading: string;
+  date: string;
+  ownLabel: string;
+  childLabel: string;
 }
 
 export interface AppearanceMessages {
@@ -206,6 +234,32 @@ const EN_MESSAGES: LocaleMessages = {
     backdropEditor: "Dark",
     liveSyncNote: "Changes sync live to the overlay; Settings stays dark for legibility.",
   },
+
+  writes: {
+    tab: "Write Monitor",
+    pageTitle: "AI Writes",
+    pageShort: "AI",
+    own1h: "Own 1h",
+    child1h: "Spawned 1h",
+    today: "Today",
+    empty: "No AI tools detected",
+    unreadable: "{n} processes unreadable",
+    enable: "Enable monitoring",
+    threshold: "Limit per hour (GB)",
+    rulesHeading: "Watched tools",
+    ruleName: "Name",
+    ruleProcess: "Executable",
+    rulePath: "Path contains",
+    addRule: "Add",
+    removeRule: "Remove",
+    restoreRules: "Restore defaults",
+    testNotification: "Test notification",
+    note: "Counts include inter-process transfers, so they run higher than actual disk writes.",
+    historyHeading: "Daily totals (30 days)",
+    date: "Date",
+    ownLabel: "Own",
+    childLabel: "Spawned",
+  },
 };
 
 const ZH_TW_MESSAGES: LocaleMessages = {
@@ -304,6 +358,32 @@ const ZH_TW_MESSAGES: LocaleMessages = {
     backdropBrightDesktop: "淺色桌面",
     backdropEditor: "純暗色",
     liveSyncNote: "調整即時同步主懸浮視窗；設定視窗固定深色維持可讀。",
+  },
+
+  writes: {
+    tab: "寫入監控",
+    pageTitle: "AI 寫入",
+    pageShort: "AI",
+    own1h: "本身 1h",
+    child1h: "叫起來 1h",
+    today: "今天",
+    empty: "目前沒有偵測到 AI 工具",
+    unreadable: "{n} 個程序讀不到",
+    enable: "啟用監控",
+    threshold: "每小時門檻 (GB)",
+    rulesHeading: "監控清單",
+    ruleName: "顯示名稱",
+    ruleProcess: "執行檔名稱",
+    rulePath: "路徑包含",
+    addRule: "新增",
+    removeRule: "刪除",
+    restoreRules: "還原預設",
+    testNotification: "測試通知",
+    note: "數字包含程序間傳輸，會高於實際寫入硬碟的量。",
+    historyHeading: "每日紀錄（30 天）",
+    date: "日期",
+    ownLabel: "本身",
+    childLabel: "叫起來的程式",
   },
 };
 

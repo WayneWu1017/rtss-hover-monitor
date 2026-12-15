@@ -3,10 +3,12 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import type { AnchorCorner, CollapseStyle, LayoutConfig, PageId, TelemetrySnapshot } from "./types";
+  import type { AnchorCorner, CollapseStyle, LayoutConfig, PageId, TelemetrySnapshot, WriteMonitorView } from "./types";
   import TempRing from "./lib/TempRing.svelte";
+  import WritesPage from "./lib/WritesPage.svelte";
   import { resolveExpandedHeight, resolveRenderableCells } from "./lib/metrics";
   import { getMessages } from "./lib/i18n";
+  import { nextPage } from "./lib/writeMonitor";
   import { DEFAULT_THEME, themeToCssVars } from "./lib/theme";
 
   const PILL_HEIGHT = 34;
@@ -52,6 +54,7 @@
   let showMenu = $state(false);
   let layoutConfig = $state<LayoutConfig>({ version: 1, locale: "en", page1: [], page2: [], theme: DEFAULT_THEME });
   let activePage = $state<PageId>("page1");
+  let writeView = $state<WriteMonitorView>({ supported: false, enabled: false, thresholdGb: 5, today: "", rows: [], unreadableCount: 0, anyOwnOver: false });
   let collapseStyle = $state<CollapseStyle>("pill");
   let userMoved = $state(false);
   let fixedCanvas = $state(false);
@@ -62,6 +65,10 @@
   let gridScrollEl = $state<HTMLElement | null>(null);
   let pillWidth = $state(190);
   let panelHeight = $state(BASE_EXPANDED_HEIGHT);
+  // Tallest page seen since the panel opened. Keeps the footer where the cursor
+  // is when a shorter page is shown; otherwise the panel shrinks under the
+  // cursor and collapses.
+  let gridMinHeight = $state(0);
 
   let collapseTimer: ReturnType<typeof setTimeout> | null = null;
   let unlistenTelemetry: UnlistenFn | null = null;
@@ -69,6 +76,7 @@
   let unlistenHover: UnlistenFn | null = null;
   let unlistenAnchor: UnlistenFn | null = null;
   let unlistenLayout: UnlistenFn | null = null;
+  let unlistenWriteMonitor: UnlistenFn | null = null;
 
   const win = getCurrentWindow();
 
@@ -76,6 +84,7 @@
   const page1Cells = $derived(resolveRenderableCells(layoutConfig.page1, snap, layoutConfig.locale));
   const page2Cells = $derived(resolveRenderableCells(layoutConfig.page2, snap, layoutConfig.locale));
   const hasPage2 = $derived(page2Cells.length > 0);
+  const hasWrites = $derived(writeView.supported && writeView.enabled);
   const activeCells = $derived(activePage === "page2" && hasPage2 ? page2Cells : page1Cells);
 
   const fontScale = $derived(layoutConfig.theme?.fontScale ?? 1);
@@ -107,8 +116,20 @@
     pillWidth = Math.max(150, Math.min(310, measured));
   }
 
+  function holdGridHeight() {
+    if (isExpanded && gridScrollEl) {
+      gridMinHeight = Math.max(gridMinHeight, Math.ceil(gridScrollEl.offsetHeight));
+    }
+  }
+
+  function goToPage(page: PageId) {
+    holdGridHeight();
+    activePage = page;
+  }
+
   function measurePanel() {
     if (!panelMeasureEl) return;
+    holdGridHeight();
     const h = Math.ceil(panelMeasureEl.scrollHeight);
     panelHeight = resolveExpandedHeight(h, panelHeight);
   }
@@ -144,6 +165,7 @@
     if (!next) {
       showMenu = false;
       activePage = "page1";
+      gridMinHeight = 0;
     }
   }
 
@@ -157,9 +179,9 @@
     ) {
       return;
     }
-    if (hasPage2) {
+    if (hasPage2 || hasWrites) {
       e.preventDefault();
-      activePage = activePage === "page1" ? "page2" : "page1";
+      goToPage(nextPage(activePage, hasPage2, hasWrites));
     }
   }
 
@@ -275,6 +297,7 @@
 
   $effect(() => {
     if (!hasPage2 && activePage === "page2") activePage = "page1";
+    if (!hasWrites && activePage === "writes") activePage = "page1";
   });
 
   $effect(() => {
@@ -282,6 +305,7 @@
     void activeCells;
     void showMenu;
     void activePage;
+    void writeView;
     void layoutConfig.locale;
     void layoutConfig.theme.fontScale;
     void pillPower;
@@ -309,6 +333,11 @@
     fixedCanvas = await invoke<boolean>("is_fixed_canvas");
     snap = await invoke<TelemetrySnapshot>("get_telemetry");
     layoutConfig = await invoke<LayoutConfig>("get_layout_config");
+    try {
+      writeView = await invoke<WriteMonitorView>("get_write_monitor_view");
+    } catch {
+      // Monitor unavailable; keep the default empty view.
+    }
     await tick();
     measurePill();
     measurePanel();
@@ -352,6 +381,10 @@
     unlistenLayout = await listen<LayoutConfig>("layout-config-changed", (event) => {
       layoutConfig = event.payload;
     });
+
+    unlistenWriteMonitor = await listen<WriteMonitorView>("write-monitor", (event) => {
+      writeView = event.payload;
+    });
   });
 
   onDestroy(() => {
@@ -361,6 +394,7 @@
     unlistenHover?.();
     unlistenAnchor?.();
     unlistenLayout?.();
+    unlistenWriteMonitor?.();
   });
 </script>
 
@@ -382,7 +416,7 @@
 <div class="fixed inset-0 pointer-events-none">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="glass-shell fixed pointer-events-auto hm-text-primary"
+    class={`glass-shell fixed pointer-events-auto hm-text-primary ${writeView.anyOwnOver ? "write-alert" : ""}`}
     class:is-expanded={isExpanded}
     data-h={anchor.horizontal}
     data-v={anchor.vertical}
@@ -447,8 +481,11 @@
         data-no-drag
         class="mt-1.5 metric-grid-2col panel-scroll"
         class:is-menu-open={showMenu}
+        style="min-height: {gridMinHeight}px;"
       >
-        {#if activeCells.length === 0 && activePage === "page1"}
+        {#if activePage === "writes" && hasWrites}
+          <WritesPage view={writeView} messages={messages.writes} />
+        {:else if activeCells.length === 0 && activePage === "page1"}
           <div class="col-span-2 flex flex-col items-center gap-1.5 py-3 text-center">
             <span class="hm-text-label" style="font-size: calc(11px * var(--hm-font-scale));">{messages.noMetricsPrompt}</span>
             <button
@@ -476,24 +513,37 @@
       <div class="glass-divider mt-1.5"></div>
       <div class="mt-1.5 flex items-center justify-between gap-1 hm-text-label glass-text" style="font-size: calc(10px * var(--hm-font-scale));">
         <span class="truncate">{snap.providerDetail}</span>
-        {#if hasPage2}
-          <button
-            type="button"
-            data-no-drag
-            class="shrink-0 rounded-full hm-surface-btn border px-1.5 py-0.5 cursor-pointer whitespace-nowrap"
+        {#if hasPage2 || hasWrites}
+          <span
+            class="shrink-0 rounded-full hm-surface-btn border px-1.5 py-0.5 whitespace-nowrap"
             title={messages.switchPageTooltip}
-            onclick={() => (activePage = activePage === "page1" ? "page2" : "page1")}
           >
-            {#if activePage === "page1"}
-              <span class="hm-accent-gpu">● {messages.p1Short}</span>
+            <button
+              type="button"
+              data-no-drag
+              class="cursor-pointer {activePage === 'page1' ? 'hm-accent-gpu' : 'opacity-60'}"
+              onclick={() => goToPage("page1")}
+            >{activePage === "page1" ? "●" : "○"} {messages.p1Short}</button>
+            {#if hasPage2}
               <span class="mx-1 opacity-50">|</span>
-              <span class="opacity-60">○ {messages.p2Short}</span>
-            {:else}
-              <span class="opacity-60">○ {messages.p1Short}</span>
-              <span class="mx-1 opacity-50">|</span>
-              <span class="hm-accent-gpu">● {messages.p2Short}</span>
+              <button
+                type="button"
+                data-no-drag
+                class="cursor-pointer {activePage === 'page2' ? 'hm-accent-gpu' : 'opacity-60'}"
+                onclick={() => goToPage("page2")}
+              >{activePage === "page2" ? "●" : "○"} {messages.p2Short}</button>
             {/if}
-          </button>
+            {#if hasWrites}
+              <span class="mx-1 opacity-50">|</span>
+              <button
+                type="button"
+                data-no-drag
+                class="cursor-pointer {activePage === 'writes' ? 'hm-accent-gpu' : 'opacity-60'}"
+                style={writeView.anyOwnOver ? "color: #f87171;" : ""}
+                onclick={() => goToPage("writes")}
+              >{activePage === "writes" ? "●" : "○"} {writeView.anyOwnOver ? "⚠ " : ""}{messages.writes.pageShort}</button>
+            {/if}
+          </span>
         {/if}
         <button
           type="button"

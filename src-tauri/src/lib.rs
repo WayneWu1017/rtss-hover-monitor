@@ -1,6 +1,7 @@
 pub mod anchor;
 pub mod config;
 mod telemetry;
+pub mod write_monitor;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -21,6 +22,7 @@ use telemetry::TelemetryCollector;
 use crate::anchor::{
     resolve_anchor_and_window_pos, AnchorCorner, HorizontalAnchor, PixelRect, VerticalAnchor,
 };
+use crate::write_monitor::runtime as write_monitor_runtime;
 #[cfg(target_os = "windows")]
 use crate::anchor::box_rect_in_canvas;
 
@@ -650,6 +652,7 @@ pub fn run() {
     let bg_hitbox = Arc::clone(&hitbox);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_telemetry,
             is_fixed_canvas,
@@ -662,14 +665,20 @@ pub fn run() {
             get_layout_config,
             save_layout_config,
             reset_layout_config,
-            open_settings
+            open_settings,
+            write_monitor_runtime::get_write_monitor_view,
+            write_monitor_runtime::get_write_monitor_settings,
+            write_monitor_runtime::save_write_monitor_settings,
+            write_monitor_runtime::reset_write_monitor_rules,
+            write_monitor_runtime::get_write_monitor_history,
+            write_monitor_runtime::test_write_notification
         ])
         .setup(move |app| {
-            let config_path = app
+            let config_dir = app
                 .path()
                 .app_config_dir()
-                .map(|dir| dir.join("layout.json"))
-                .unwrap_or_else(|_| PathBuf::from("layout.json"));
+                .unwrap_or_else(|_| PathBuf::from("."));
+            let config_path = config_dir.join("layout.json");
             let cfg = config::load_or_init_config(&config_path, &initial);
             let layout = Arc::new(Mutex::new(cfg.clone()));
             let tray_items: Arc<Mutex<Option<TrayMenuItems<tauri::Wry>>>> =
@@ -709,10 +718,17 @@ pub fn run() {
                 let _ = handle.emit("telemetry", &snap);
             });
 
+            write_monitor_runtime::start(app.handle(), config_dir);
+
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                write_monitor_runtime::flush(app);
+            }
+        });
 }
 
 #[cfg(test)]
