@@ -96,6 +96,12 @@ body,
       inset 0 -1px 0 0 rgba(0, 0, 0, 0.36);
   }
 
+  /* AI write alert border; fixed colour, not affected by the theme */
+  .glass-shell.write-alert,
+  .glass-shell.write-alert.is-expanded {
+    border-color: #f87171;
+  }
+
   .glass-shell[data-h="left"] {
     left: 8px;
     right: auto;
