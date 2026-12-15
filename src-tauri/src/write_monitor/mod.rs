@@ -1,5 +1,7 @@
 pub mod accounting;
+pub mod engine;
 pub mod rules;
+pub mod store;
 
 /// 1 GB expressed in bytes (1024³).
 pub const GIB: u64 = 1 << 30;
@@ -8,7 +10,8 @@ pub const GIB: u64 = 1 << 30;
 #[cfg(test)]
 pub mod testutil {
     use super::GIB;
-    use crate::write_monitor::accounting::{Clock, ProcSample};
+    use crate::write_monitor::accounting::{Clock, DayRecord, ProcSample};
+    use std::path::PathBuf;
 
     pub const MIN: u64 = 60_000;
     pub const T0: u64 = 29_000_000 * 60_000;
@@ -29,5 +32,18 @@ pub mod testutil {
             created_ms: Some(created),
             write_bytes: Some(gib * GIB),
         }
+    }
+
+    pub fn rec(date: &str, own: u64, exceeded: bool) -> DayRecord {
+        DayRecord { date: date.into(), rule_id: "agy".into(), label: "agy".into(), own_bytes: own,
+                    child_bytes: 0, own_exceeded: exceeded, child_exceeded: false }
+    }
+
+    /// Fresh, empty temp directory for one test.
+    pub fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hm-wm-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 }
