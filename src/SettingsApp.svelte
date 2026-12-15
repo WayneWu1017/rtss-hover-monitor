@@ -3,8 +3,9 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import type { LayoutConfig, LayoutItem, Locale, TelemetrySnapshot, ThemeConfig } from "./types";
+  import type { LayoutConfig, LayoutItem, Locale, TelemetrySnapshot, ThemeConfig, WriteMonitorView } from "./types";
   import TempRing from "./lib/TempRing.svelte";
+  import WriteMonitorTab from "./lib/WriteMonitorTab.svelte";
   import {
     buildChecklistEntries,
     reorderLayoutItems,
@@ -67,7 +68,8 @@
     theme: DEFAULT_THEME,
   });
   let activePage = $state<"page1" | "page2">("page1");
-  let activeTab = $state<"metrics" | "appearance">("metrics");
+  let activeTab = $state<"metrics" | "appearance" | "writes">("metrics");
+  let writesSupported = $state(false);
   let previewBackdrop = $state<"darkGame" | "vivid" | "brightDesktop" | "editor">("darkGame");
 
   let draggingIndex = $state<number | null>(null);
@@ -228,6 +230,14 @@
         ? { ...event.payload, theme: layoutConfig.theme }
         : event.payload;
     });
+
+    // Ask rather than wait for an event: a switched-off monitor sends none,
+    // and this tab is the only way to switch it back on.
+    try {
+      writesSupported = (await invoke<WriteMonitorView>("get_write_monitor_view")).supported;
+    } catch {
+      writesSupported = false;
+    }
   });
 
   const BACKDROPS: Record<typeof previewBackdrop, string> = {
@@ -329,6 +339,17 @@
       >
         {messages.appearance.tabAppearance}
       </button>
+      {#if writesSupported}
+        <button
+          type="button"
+          class="rounded-[6px] px-[10px] py-[4px] text-[11.5px] transition-colors cursor-pointer {activeTab === 'writes'
+            ? 'bg-cyan-300/18 text-cyan-300 font-bold'
+            : 'text-zinc-400 font-medium hover:text-zinc-200'}"
+          onclick={() => (activeTab = "writes")}
+        >
+          {messages.writes.tab}
+        </button>
+      {/if}
     </div>
 
     <!-- Language toggle -->
@@ -352,6 +373,7 @@
     <button
       type="button"
       class="shrink-0 whitespace-nowrap bg-white/8 border border-white/16 rounded-[7px] px-[11px] py-[5px] text-[11.5px] font-medium text-zinc-100 cursor-pointer"
+      class:hidden={activeTab === "writes"}
       onclick={resetDefault}
     >
       {messages.resetDefault}
@@ -367,7 +389,10 @@
 
   <div class="h-px bg-white/14 shrink-0 w-full"></div>
 
-  {#if activeTab === "appearance"}
+  {#if activeTab === "writes"}
+    <!-- Write monitor tab: scrolls inside itself -->
+    <WriteMonitorTab messages={messages.writes} />
+  {:else if activeTab === "appearance"}
     <!-- Appearance 2-column body -->
     <div class="flex gap-[14px] flex-1 min-h-0 w-full">
       <!-- Left column: style controls -->

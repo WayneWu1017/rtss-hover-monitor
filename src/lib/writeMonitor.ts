@@ -98,3 +98,46 @@ export function buildHistoryTable(
 
   return { columns, rows };
 }
+/** Unsent rule edits keyed by rule id; "" is the rule being added. */
+export type RuleDrafts = Record<string, WriteRule>;
+
+const BLANK_RULE: WriteRule = { id: "", label: "", enabled: true, processName: "", pathContains: "" };
+
+const canMatch = (r: WriteRule) => r.processName.trim() !== "" || r.pathContains.trim() !== "";
+
+export function editDraft(
+  drafts: RuleDrafts,
+  rules: WriteRule[],
+  id: string,
+  patch: Partial<WriteRule>,
+): RuleDrafts {
+  const current = drafts[id] ?? rules.find((r) => r.id === id) ?? { ...BLANK_RULE, id };
+  return { ...drafts, [id]: { ...current, ...patch } };
+}
+
+/**
+ * The rule list to send, or null when there is nothing to save. A rule that
+ * could match nothing is never sent: the backend would delete it together with
+ * its history.
+ */
+export function rulesToSave(drafts: RuleDrafts, rules: WriteRule[]): WriteRule[] | null {
+  let changed = false;
+  const next = rules.map((rule) => {
+    const draft = drafts[rule.id];
+    if (!draft || !canMatch(draft)) return rule;
+    changed ||=
+      draft.label !== rule.label ||
+      draft.processName !== rule.processName ||
+      draft.pathContains !== rule.pathContains;
+    return draft;
+  });
+  const added = drafts[""];
+  if (added && canMatch(added)) return [...next, added];
+  return changed ? next : null;
+}
+
+/** Drops the drafts that were part of a successful save. */
+export function draftsAfterSave(drafts: RuleDrafts, sent: WriteRule[]): RuleDrafts {
+  const sentIds = new Set(sent.map((r) => r.id));
+  return Object.fromEntries(Object.entries(drafts).filter(([id]) => !sentIds.has(id)));
+}

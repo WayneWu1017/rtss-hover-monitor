@@ -6,7 +6,7 @@ import type {
   WriteMonitorView,
   WriteToolRow,
 } from "../types.ts";
-import { buildHistoryTable, formatGb, nextPage } from "./writeMonitor.ts";
+import { buildHistoryTable, formatGb, nextPage, draftsAfterSave, editDraft, rulesToSave } from "./writeMonitor.ts";
 
 const G = 1024 ** 3;
 
@@ -89,5 +89,31 @@ describe("writeMonitor", () => {
     assert.deepEqual(t.rows.map((r) => r.date), ["2026-12-16", "2026-12-15"]);
     assert.deepEqual(t.rows[0].cells[0], { total: 9 * G, own: 4 * G, child: 5 * G, exceeded: true });
     assert.deepEqual(t.rows[1].cells[0], null);
+  });
+});
+describe("rule drafts", () => {
+  const saved = [{ id: "agy", label: "agy", enabled: true, processName: "agy.exe", pathContains: "" }];
+
+  it("keeps earlier fields of a new rule while later ones are typed", () => {
+    let d = editDraft({}, saved, "", { label: "Mine" });
+    d = editDraft(d, saved, "", { processName: "mine" });
+    assert.deepEqual(d[""], { id: "", label: "Mine", enabled: true, processName: "mine", pathContains: "" });
+  });
+
+  it("sends a new rule only once it can match something", () => {
+    const nameOnly = editDraft({}, saved, "", { label: "Mine" });
+    assert.equal(rulesToSave(nameOnly, saved), null);
+    const ready = editDraft(nameOnly, saved, "", { pathContains: "\\mine\\" });
+    assert.equal(rulesToSave(ready, saved)?.length, 2);
+  });
+
+  it("does not save when nothing changed, or when a rule was emptied", () => {
+    assert.equal(rulesToSave({}, saved), null);
+    assert.equal(rulesToSave(editDraft({}, saved, "agy", { processName: " " }), saved), null);
+  });
+
+  it("forgets only the drafts that were sent", () => {
+    const d = editDraft(editDraft({}, saved, "", { label: "Mine" }), saved, "agy", { label: "A" });
+    assert.deepEqual(Object.keys(draftsAfterSave(d, saved)), [""]);
   });
 });
