@@ -3,6 +3,7 @@ pub mod engine;
 pub mod rules;
 #[cfg(windows)]
 pub mod sampler;
+pub mod runtime;
 pub mod store;
 
 /// 1 GB expressed in bytes (1024³).

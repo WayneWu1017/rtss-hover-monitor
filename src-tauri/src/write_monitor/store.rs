@@ -23,6 +23,7 @@ fn save_text(path: &Path, text: &str) -> Result<(), String> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
     let dir = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -165,6 +166,13 @@ mod tests {
         assert_eq!(load_settings(&dir), default_settings());
         assert_eq!(load_state(&dir), MonitorState::default());
         assert!(load_history(&dir).is_empty());
+    }
+
+    #[test]
+    fn saving_creates_the_config_directory_on_a_fresh_install() {
+        let dir = temp("fresh").join("not").join("there");
+        save_settings(&dir, &default_settings()).unwrap();
+        assert_eq!(load_settings(&dir), default_settings());
     }
 
     #[test]
