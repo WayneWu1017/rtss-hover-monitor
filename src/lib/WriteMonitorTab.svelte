@@ -225,7 +225,7 @@
         <span class="text-[10.5px] text-zinc-500 truncate" title={messages.ruleName}>{messages.ruleName}</span>
         <span class="text-[10.5px] text-zinc-500 truncate" title={messages.ruleProcess}>{messages.ruleProcess}</span>
         <span class="text-[10.5px] text-zinc-500 truncate" title={messages.rulePath}>{messages.rulePath}</span>
-        <span class="w-[44px]"></span>
+        <span class="w-[60px]"></span>
       </div>
       {#each settings.rules as rule (rule.id)}
         {@const draft = draftOf(rule)}
@@ -236,7 +236,7 @@
           <input type="text" class="settings-input min-w-0" value={draft.pathContains} onchange={(e) => { updateDraft(rule.id, { pathContains: e.currentTarget.value }); saveDrafts(); }} />
           <button
             type="button"
-            class="w-[44px] rounded-[6px] border border-red-400/40 bg-red-400/10 px-[6px] py-[3px] text-[11px] font-medium text-red-300 cursor-pointer hover:bg-red-400/20 transition-colors truncate"
+            class="w-[60px] rounded-[6px] border border-red-400/40 bg-red-400/10 px-[6px] py-[3px] text-[11px] font-medium text-red-300 cursor-pointer hover:bg-red-400/20 transition-colors truncate"
             title={messages.removeRule}
             onclick={() => removeRule(rule.id)}
           >
@@ -253,7 +253,7 @@
           <input type="text" class="settings-input min-w-0" value={draft.pathContains} onchange={(e) => updateDraft("", { pathContains: e.currentTarget.value })} />
           <button
             type="button"
-            class="w-[44px] rounded-[6px] border border-red-400/40 bg-red-400/10 px-[6px] py-[3px] text-[11px] font-medium text-red-300 cursor-pointer hover:bg-red-400/20 transition-colors truncate"
+            class="w-[60px] rounded-[6px] border border-red-400/40 bg-red-400/10 px-[6px] py-[3px] text-[11px] font-medium text-red-300 cursor-pointer hover:bg-red-400/20 transition-colors truncate"
             title={messages.removeRule}
             onclick={() => removeRule("")}
           >

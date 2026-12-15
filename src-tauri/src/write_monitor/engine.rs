@@ -72,7 +72,7 @@ impl Engine {
             self.history_dirty |= store::prune(&mut self.history, &clock.today);
         }
         self.persist_history();
-        self.save_state(clock.unix_ms, rolled_over);
+        self.save_state(clock.unix_ms, rolled_over || !alerts.is_empty());
         alerts
     }
 
@@ -208,6 +208,15 @@ mod tests {
     }
 
     #[test]
+    fn an_alert_is_saved_at_once_so_a_crash_cannot_repeat_it() {
+        let dir = temp("alert-save");
+        let mut e = Engine::load(dir.clone(), T0);
+        e.step(&agy(1), &clk(0));
+        assert_eq!(e.step(&agy(9), &clk(1)).len(), 1);
+        assert_eq!(load_state(&dir).tools["agy"].last_alert_ms, Some(T0 + MIN));
+    }
+
+    #[test]
     fn periodic_saving_continues_after_a_forced_save() {
         let dir = temp("forced");
         let mut e = Engine::load(dir.clone(), T0);
@@ -253,6 +262,53 @@ mod tests {
         set_enabled(&mut e, false, T0 + MIN);
         e.step(&[], &next_day(6));
         assert!(load_history(&dir).iter().any(|r| r.rule_id == "agy" && r.own_bytes == 6 * GIB));
+    }
+
+    /// Real processes, real counters: runs scripts/write-test.ps1 with a 1 GB
+    /// limit, once as the watched tool and once spawned by it.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "writes about 2.4 GB to the temp folder; run by hand"]
+    fn real_writes_alert_for_the_tool_and_only_mark_spawned_programs() {
+        use crate::write_monitor::rules::Rule;
+        use crate::write_monitor::sampler::{local_date, now_ms, Sampler};
+
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), r"\..\scripts\write-test.ps1");
+        let run = |watched: &str, program: &str, args: &[&str]| {
+            let mut e = Engine::load(temp(watched), now_ms());
+            let mut s = e.settings().clone();
+            s.threshold_gb = 1;
+            s.rules = vec![Rule { id: "t".into(), label: "t".into(), enabled: true,
+                process_name: watched.into(), path_contains: String::new() }];
+            e.apply_settings(s, now_ms()).unwrap();
+            let mut sampler = Sampler::new();
+            let mut child = std::process::Command::new(program)
+                .args(args).arg(script).stdout(std::process::Stdio::piped()).spawn().unwrap();
+            let mut alerts = Vec::new();
+            loop {
+                let done = child.try_wait().unwrap().is_some();
+                let clock = Clock { unix_ms: now_ms(), today: local_date() };
+                alerts.extend(e.step(&sampler.sample(), &clock));
+                if done {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            let out = String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned();
+            let row = e.view(now_ms()).rows.into_iter().next().expect("row");
+            let gb = |b: u64| b as f64 / GIB as f64;
+            println!("{watched}: own {:.3} GB, spawned {:.3} GB, alerts {}, script says: {}",
+                gb(row.own_1h), gb(row.child_1h), alerts.len(), out.trim());
+            (row, alerts)
+        };
+
+        let (row, alerts) = run("powershell.exe", "powershell", &["-NoProfile", "-File"]);
+        assert_eq!(alerts.len(), 1);
+        assert!(row.own_over && !row.child_over);
+
+        let (row, alerts) = run("cmd.exe", "cmd", &["/c", "powershell", "-NoProfile", "-File"]);
+        assert!(alerts.is_empty());
+        assert!(row.child_over && !row.own_over);
     }
 
     #[test]

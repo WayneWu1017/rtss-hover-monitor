@@ -10,6 +10,7 @@ A lightweight, cross-platform desktop hardware telemetry widget anchored to the 
      - **Portable elevated fallback** (`providerDetail`: `PawnIO + NVML`): running the standalone `Hover Monitor.exe` as Administrator talks to PawnIO (`PawnIO + NVML`) directly without the service.
   2. **RTSS Shared Memory (`rtss`)**: Reads `RTSSSharedMemoryV2` (`RTSSOverlayEditor` slot, supporting both 37-layer and 40-layer layouts) without requiring elevated permissions.
   3. **Standalone NVML + Win32 (`standalone`)**: Falls back automatically to NVIDIA NVML + Windows native APIs (`GlobalMemoryStatusEx`, `NtQuerySystemInformation`, `CallNtPowerInformation`) so GPU metrics, RAM, CPU usage, and CPU clock still work even without RTSS or PawnIO.
+- **AI write monitor (Windows)**: Tracks how much AI coding tools (Antigravity, agy, Claude, Codex, Cursor, editable in Settings) write to disk. A tool writing more than 5 GB in an hour raises a notification and a red border; writes by programs it spawns are shown but do not notify. Daily totals are kept for 30 days. Counts come from per-process I/O counters, so they include inter-process transfers and run higher than physical disk writes. `scripts/write-test.ps1` writes 1.2 GB for checking it.
 - **Native Linux Telemetry (`linux`)**: Reads CPU usage/RAM/frequency from `/proc` & `sysfs`, CPU temperature & power from `hwmon` (`k10temp`, `zenpower`, `coretemp`, `amd_energy`) / `powercap` (`intel-rapl`), and NVIDIA GPU metrics via NVML.
 
 ## Project Structure
