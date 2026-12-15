@@ -13,7 +13,9 @@ use crate::write_monitor::accounting::{Alert, Clock, DayRecord, MonitorView};
 use crate::write_monitor::engine::Engine;
 use crate::write_monitor::rules::{default_settings, MonitorSettings};
 
-const TICK_MS: u64 = 1000;
+/// Listing every process costs about 10 ms, so sampling every second would put
+/// the monitor over its CPU budget of 1% of a core.
+const TICK_MS: u64 = 2000;
 const VIEW_EVENT: &str = "write-monitor";
 const SETTINGS_EVENT: &str = "write-monitor-settings-changed";
 

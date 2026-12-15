@@ -77,7 +77,7 @@ Hover Monitor 本來就常駐在系統匣，讓它在 AI 工具異常寫入時�
 
 ### 5.3 計量
 
-- 每秒取樣一次，讀取寫入位元組累計值（`GetProcessIoCounters` 的 `WriteTransferCount`），以兩次差值累加。
+- 每 2 秒取樣一次，讀取寫入位元組累計值（`GetProcessIoCounters` 的 `WriteTransferCount`），以兩次差值累加。
 - 監控啟動前就在執行的程序：第一次讀到的值只當基準。監控啟動後才建立的程序：第一次讀到的值整個計入。
 - 已歸屬的程序保留 handle，結束後做最後一次讀取再釋放。
 - 「最近 1 小時」為 60 個一分鐘區間的滾動加總。

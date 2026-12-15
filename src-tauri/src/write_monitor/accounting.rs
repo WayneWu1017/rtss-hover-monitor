@@ -237,7 +237,7 @@ impl Monitor {
         self.tracked.retain(|key, _| seen_keys.contains(key));
         let window_start = now_min.saturating_sub(WINDOW_MINUTES - 1);
         for ts in self.state.tools.values_mut() {
-            ts.buckets.retain(|m, _| *m >= window_start);
+            ts.buckets.retain(|m, _| (window_start..=now_min).contains(m));
         }
 
         // 4. Evaluate the threshold and cooldown per rule.
@@ -625,6 +625,14 @@ mod tests {
         s.write_bytes = None;
         m.tick(&[s], &clk(0));
         assert_eq!(m.view(T0).unreadable_count, 0);
+    }
+
+    #[test]
+    fn writes_stamped_in_the_future_drop_out_when_the_clock_goes_back() {
+        let mut m = mon();
+        m.tick(&[p(1, 0, "agy.exe", T0 + 1, 6)], &clk(180));
+        m.tick(&[p(1, 0, "agy.exe", T0 + 1, 6)], &clk(0));
+        assert_eq!(row(&m, "agy", 0).own_1h, 0);
     }
 
     #[test]
