@@ -65,6 +65,10 @@
   let gridScrollEl = $state<HTMLElement | null>(null);
   let pillWidth = $state(190);
   let panelHeight = $state(BASE_EXPANDED_HEIGHT);
+  // Tallest page seen since the panel opened. Keeps the footer where the cursor
+  // is when a shorter page is shown; otherwise the panel shrinks under the
+  // cursor and collapses.
+  let gridMinHeight = $state(0);
 
   let collapseTimer: ReturnType<typeof setTimeout> | null = null;
   let unlistenTelemetry: UnlistenFn | null = null;
@@ -112,8 +116,20 @@
     pillWidth = Math.max(150, Math.min(310, measured));
   }
 
+  function holdGridHeight() {
+    if (isExpanded && gridScrollEl) {
+      gridMinHeight = Math.max(gridMinHeight, Math.ceil(gridScrollEl.offsetHeight));
+    }
+  }
+
+  function goToPage(page: PageId) {
+    holdGridHeight();
+    activePage = page;
+  }
+
   function measurePanel() {
     if (!panelMeasureEl) return;
+    holdGridHeight();
     const h = Math.ceil(panelMeasureEl.scrollHeight);
     panelHeight = resolveExpandedHeight(h, panelHeight);
   }
@@ -149,6 +165,7 @@
     if (!next) {
       showMenu = false;
       activePage = "page1";
+      gridMinHeight = 0;
     }
   }
 
@@ -164,7 +181,7 @@
     }
     if (hasPage2 || hasWrites) {
       e.preventDefault();
-      activePage = nextPage(activePage, hasPage2, hasWrites);
+      goToPage(nextPage(activePage, hasPage2, hasWrites));
     }
   }
 
@@ -464,6 +481,7 @@
         data-no-drag
         class="mt-1.5 metric-grid-2col panel-scroll"
         class:is-menu-open={showMenu}
+        style="min-height: {gridMinHeight}px;"
       >
         {#if activePage === "writes" && hasWrites}
           <WritesPage view={writeView} messages={messages.writes} />
@@ -496,26 +514,36 @@
       <div class="mt-1.5 flex items-center justify-between gap-1 hm-text-label glass-text" style="font-size: calc(10px * var(--hm-font-scale));">
         <span class="truncate">{snap.providerDetail}</span>
         {#if hasPage2 || hasWrites}
-          <button
-            type="button"
-            data-no-drag
-            class="shrink-0 rounded-full hm-surface-btn border px-1.5 py-0.5 cursor-pointer whitespace-nowrap"
+          <span
+            class="shrink-0 rounded-full hm-surface-btn border px-1.5 py-0.5 whitespace-nowrap"
             title={messages.switchPageTooltip}
-            onclick={() => (activePage = nextPage(activePage, hasPage2, hasWrites))}
           >
-            <span class={activePage === "page1" ? "hm-accent-gpu" : "opacity-60"}>{activePage === "page1" ? "●" : "○"} {messages.p1Short}</span>
+            <button
+              type="button"
+              data-no-drag
+              class="cursor-pointer {activePage === 'page1' ? 'hm-accent-gpu' : 'opacity-60'}"
+              onclick={() => goToPage("page1")}
+            >{activePage === "page1" ? "●" : "○"} {messages.p1Short}</button>
             {#if hasPage2}
               <span class="mx-1 opacity-50">|</span>
-              <span class={activePage === "page2" ? "hm-accent-gpu" : "opacity-60"}>{activePage === "page2" ? "●" : "○"} {messages.p2Short}</span>
+              <button
+                type="button"
+                data-no-drag
+                class="cursor-pointer {activePage === 'page2' ? 'hm-accent-gpu' : 'opacity-60'}"
+                onclick={() => goToPage("page2")}
+              >{activePage === "page2" ? "●" : "○"} {messages.p2Short}</button>
             {/if}
             {#if hasWrites}
               <span class="mx-1 opacity-50">|</span>
-              <span
-                class={activePage === "writes" ? "hm-accent-gpu" : "opacity-60"}
+              <button
+                type="button"
+                data-no-drag
+                class="cursor-pointer {activePage === 'writes' ? 'hm-accent-gpu' : 'opacity-60'}"
                 style={writeView.anyOwnOver ? "color: #f87171;" : ""}
-              >{activePage === "writes" ? "●" : "○"} {writeView.anyOwnOver ? "⚠ " : ""}{messages.writes.pageShort}</span>
+                onclick={() => goToPage("writes")}
+              >{activePage === "writes" ? "●" : "○"} {writeView.anyOwnOver ? "⚠ " : ""}{messages.writes.pageShort}</button>
             {/if}
-          </button>
+          </span>
         {/if}
         <button
           type="button"
